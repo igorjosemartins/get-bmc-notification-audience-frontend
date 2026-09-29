@@ -1,0 +1,60 @@
+# get-bmc-notification-audience-frontend
+
+Front interno para gerar as bases de contatos das **notificações ativas de WhatsApp** dos eventos BMC e baixá-las em CSV. Consome a API em [`../backend`](../backend/API.md).
+
+Stack: React 19, Vite, TypeScript, papaparse. Login com Google Identity Services.
+
+## Como rodar
+
+```bash
+npm install
+cp .env.example .env   # e preencha os valores
+npm run dev            # http://localhost:5173
+```
+
+| Script | O que faz |
+|---|---|
+| `npm run dev` | Servidor de desenvolvimento (porta fixa 5173) |
+| `npm run build` | Checa os tipos e gera o build estático em `dist/` |
+| `npm run preview` | Serve o build de `dist/` localmente |
+
+## Variáveis de ambiente
+
+| Variável | Descrição |
+|---|---|
+| `VITE_API_URL` | URL da API (padrão: `http://localhost:3000`) |
+| `VITE_GOOGLE_CLIENT_ID` | O **mesmo** `GOOGLE_CLIENT_ID` configurado na API |
+| `VITE_GOOGLE_HD` | Domínio do Workspace. Só filtra as contas mostradas no login, quem valida é a API |
+| `VITE_AUTH_DEV_BYPASS` | `true` pula o login Google. Só funciona no `npm run dev`, e a API precisa estar com `AUTH_DEV_BYPASS_EMAIL` |
+
+A origem do front (ex.: `http://localhost:5173`) precisa estar em `CORS_ORIGINS` no `.env` da API. Em produção, a origem publicada também precisa estar nas **origens JavaScript autorizadas** da credencial OAuth no Google Cloud.
+
+## Como funciona
+
+- **Login:** o ID token do Google é enviado como `Authorization: Bearer` em toda chamada. Ele dura 1 hora. Quando vence, ou quando a API responde 401, o front tenta renovar em silêncio (`auto_select`) e, se não conseguir, volta para a tela de login. Um 403 (conta de fora do domínio) desloga e mostra o aviso.
+- **Fluxo:** tipo de notificação → ID do evento → data (obrigatória, carregada de `/audience-available-dates` e mostrada com o horário de Buenos Aires) → marca (`beneficio`/`convocatoria`) → províncias (`convocatoria`, opcional) → link de imagem (obrigatório) → gerar (`GET /audience`) → baixar CSV.
+- **Lanzamiento:** tipo → marca → upload do relatório da Blip (CSV separado por `|`) → link de imagem → gerar (`POST /audience`) → baixar CSV. Sem evento, data nem províncias. O arquivo é lido no navegador (`readUserIds` em [src/lib/csv.ts](src/lib/csv.ts)) e só os valores brutos da coluna `UserId` vão para a API. Antes de chamar a API, a tela avisa se falta a coluna `UserId`, se o arquivo está vazio ou se passa de 200.000 linhas. O resumo mostra o nome do arquivo e "N linhas no arquivo, M na base".
+- **Províncias:** a API compara o nome exato do cadastro da Stellantis (ignorando acentos, maiúsculas e espaços). A tela oferece as 24 províncias oficiais e aceita outros nomes digitados.
+- **CSV:** gerado no navegador com BOM UTF-8 e nome `audiencia_<tipo>_<marca>_<data>.csv` (no `lanzamiento`, a data é a da geração). Colunas: `phone`, `urllink` (o "Link de imagem", obrigatório em todos os tipos; a mesma URL em todas as linhas) e `1` (nome). O `lanzamiento` não tem nome e sai só com `phone` e `urllink`. Os cabeçalhos ficam em `CSV_HEADERS` ([src/constants.ts](src/constants.ts)).
+- **Contatos removidos:** quando a resposta traz `excluded` (todos os tipos menos `confirmacion`), o resultado ganha abas: "Base" e uma por motivo (`optOut` e `subscribed`; no `lanzamiento`, só `optOut`), com a contagem. As abas saem das chaves de `excluded`, então um motivo novo aparece sozinho (com o nome da chave até ganhar tradução em `excludedReasons`). Os removidos são só para consulta na tela: não entram no CSV e não têm download. No `lanzamiento`, inválidos e duplicados são descartados em silêncio pela API e não aparecem, então "linhas no arquivo" menos "na base" inclui esses descartes além dos opt-outs.
+- **Prévia:** mostra 10 contatos e cresce de 50 em 50 até 500, numa área com rolagem própria, em cada aba. O CSV sempre traz a base inteira.
+- **Marcas:** DS Automobiles está fora da lista até a chave da Blip ser ativada no backend (`BRANDS` em [src/constants.ts](src/constants.ts)).
+- **Idioma:** português, espanhol e inglês, com os textos em [src/i18n/messages.ts](src/i18n/messages.ts). Os dicionários são tipados a partir do português, então faltar uma chave em outro idioma quebra o build. O idioma inicial é o do navegador (ou português).
+- **Tema:** claro ou escuro, começando pelo do sistema. O `index.html` aplica o tema salvo antes da primeira pintura, para não piscar.
+- **Dados pessoais:** a base fica só em memória. Nenhum dado da base vai para `localStorage` nem para serviços de terceiros. O `sessionStorage` guarda apenas o ID token, e o `localStorage`, só o tema e o idioma.
+
+## Estrutura
+
+```
+src/
+  api.ts                    chamadas à API e tratamento de erros
+  config.ts                 leitura das variáveis VITE_*
+  constants.ts              tipos de notificação, marcas, províncias, colunas do CSV
+  auth/AuthContext.tsx      login Google, expiração do token, logout
+  components/AudienceForm.tsx
+  components/ProvincePicker.tsx
+  components/ResultPanel.tsx     resultado, abas da base e dos removidos
+  components/ContactTable.tsx    tabela com a prévia paginada
+  components/LoginScreen.tsx
+  lib/csv.ts                geração e download do CSV, leitura do relatório do lanzamiento
+```

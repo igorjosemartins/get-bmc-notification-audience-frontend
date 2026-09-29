@@ -1,0 +1,417 @@
+import type { ApiErrorKind } from "../api";
+import type { NotificationType } from "../constants";
+
+export type Locale = "pt" | "es" | "en";
+
+export const LOCALES: { value: Locale; label: string; name: string; intl: string }[] = [
+  { value: "pt", label: "PT", name: "Português", intl: "pt-BR" },
+  { value: "es", label: "ES", name: "Español", intl: "es-AR" },
+  { value: "en", label: "EN", name: "English", intl: "en-US" },
+];
+
+export type AuthNotice = "sessionExpired" | "forbidden" | "missingClientId" | "gisFailed";
+
+export type FileError = "noUserId" | "empty" | "tooMany" | "unreadable";
+
+// Motivos de exclusão conhecidos; outros que a API devolver aparecem com o nome da chave.
+export type ExclusionReason = "optOut" | "subscribed";
+
+export interface SummaryData {
+  type: NotificationType;
+  /** Ausente nos tipos por arquivo (lanzamiento). */
+  eventId?: number;
+  date?: string;
+  brand?: string;
+  /** undefined: tipo sem filtro de província; []: todas. */
+  provinces?: string[];
+  /** Tipos por arquivo: nome do arquivo e total de linhas (UserIds) enviadas. */
+  file?: { name: string; rows: number };
+}
+
+const pt = {
+  appTitle: "Audiências BMC",
+  logout: "Sair",
+  devBanner: "Modo de desenvolvimento: login Google desativado (VITE_AUTH_DEV_BYPASS).",
+
+  preferences: {
+    theme: "Tema",
+    toDark: "Ativar modo escuro",
+    toLight: "Ativar modo claro",
+    language: "Idioma",
+  },
+
+  login: {
+    subtitle: "Bases de contatos para as notificações ativas de WhatsApp dos eventos BMC.",
+    loading: "Carregando…",
+    hint: "Use sua conta Google da empresa.",
+  },
+
+  authNotices: {
+    sessionExpired: "Sua sessão expirou. Entre novamente.",
+    forbidden: "Acesso restrito a contas da empresa.",
+    missingClientId: "VITE_GOOGLE_CLIENT_ID não configurado.",
+    gisFailed: "Não foi possível carregar o login do Google. Recarregue a página.",
+  } satisfies Record<AuthNotice, string>,
+
+  apiErrors: {
+    network: "Não foi possível conectar à API. Verifique sua conexão e tente de novo.",
+    invalid: "Parâmetros inválidos.",
+    unauthorized: "Sua sessão expirou. Entre novamente.",
+    forbidden: "Acesso restrito a contas da empresa.",
+    server: "Falha ao buscar os dados na Stellantis ou na Blip. Tente de novo em instantes.",
+    tooLarge: "O arquivo é grande demais para a API (limite de 10 MB). Divida o relatório em partes menores.",
+  } satisfies Record<ApiErrorKind, string>,
+  invalidDetail: (detail: string) => `Parâmetros inválidos: ${detail}`,
+  unexpectedError: "Erro inesperado. Tente de novo.",
+
+  form: {
+    typeLegend: "Tipo de notificação",
+    typeDescriptions: {
+      confirmacion: "Inscritos no evento na data escolhida.",
+      beneficio: "Inscritos no evento na data escolhida, menos opt-outs da marca.",
+      convocatoria: "Membros do clube da marca, menos opt-outs e menos quem já está inscrito no evento na data escolhida.",
+      lanzamiento: "Telefones do relatório da Blip enviado, menos duplicados, inválidos e opt-outs da marca.",
+    } satisfies Record<NotificationType, string>,
+    eventId: "ID do evento",
+    eventIdPlaceholder: "Ex.: 1234",
+    date: "Data do evento",
+    enterEventId: "Informe o ID do evento para ver as datas.",
+    loadingDates: "Buscando datas…",
+    noDates: "Esse evento não tem inscritos em nenhuma data.",
+    select: "Selecione…",
+    timeZone: "(Buenos Aires)",
+    brand: "Marca",
+    optional: "(opcional)",
+    imageUrl: "Link de imagem",
+    imageUrlInvalid: "Informe uma URL completa, começando com http:// ou https://.",
+    imageUrlHint: "Entra no CSV na coluna “urllink”, repetido para todos os contatos.",
+    file: "Relatório da Blip (CSV)",
+    chooseFile: "Escolher arquivo",
+    noFileChosen: "Nenhum arquivo escolhido",
+    fileHint: "CSV exportado do gerenciador de relatórios da Blip, separado por “|”, com a coluna UserId. O arquivo é lido só no navegador.",
+    fileReading: "Lendo o arquivo…",
+    fileLoaded: (n: string, plural: boolean) => `${n} linha${plural ? "s" : ""} no arquivo.`,
+    fileErrors: {
+      noUserId: "O arquivo não tem a coluna “UserId”. Confira se é o relatório da Blip, separado por “|”.",
+      empty: "O arquivo não tem nenhuma linha de dados.",
+      tooMany: "O arquivo tem mais de 200.000 linhas. Divida o relatório em partes menores.",
+      unreadable: "Não foi possível ler o arquivo.",
+    } satisfies Record<FileError, string>,
+    generate: "Gerar base",
+    generating: "Gerando base…",
+    missing: (fields: string) => `Falta: ${fields}.`,
+    missingFields: { eventId: "ID do evento", date: "data", brand: "marca", file: "arquivo", imageUrl: "link de imagem" },
+    convocatoriaSlow: "A convocatoria baixa todos os membros do clube e pode levar alguns segundos.",
+    lanzamientoSlow: "O relatório é grande e a verificação dos opt-outs pode levar alguns segundos.",
+  },
+
+  provinces: {
+    legend: "Províncias",
+    none: "Nenhuma selecionada: entram todas as províncias.",
+    selected: (n: number) => `${n} selecionada${n > 1 ? "s" : ""}.`,
+    clear: "Limpar",
+    otherPlaceholder: "Outro nome (como está no cadastro)",
+    add: "Adicionar",
+    remove: (name: string) => `Remover ${name}`,
+    matchHint:
+      "A API compara o nome exato do cadastro (ignorando acentos, maiúsculas e espaços). Variações como “Bs. As.” precisam ser adicionadas à parte.",
+  },
+
+  image: {
+    alt: "Pré-visualização do link de imagem",
+    loading: "Carregando pré-visualização…",
+    loaded: (w: number, h: number) => `Confira se é a imagem certa. Tamanho original: ${w} × ${h} px.`,
+    error:
+      "Não foi possível carregar a imagem desse link. Confira se a URL está correta, se aponta direto para o arquivo da imagem (e não para uma página) e se ela é pública. O CSV ainda pode ser baixado, mas a notificação pode sair sem imagem.",
+  },
+
+  result: {
+    empty: "Nenhum contato encontrado",
+    count: (n: string, plural: boolean) => `${n} contato${plural ? "s" : ""}`,
+    download: "Baixar CSV",
+    downloadBlocked: "Corrija o link de imagem para baixar",
+    downloadNeedsImage: "Informe o link de imagem para baixar",
+    phone: "Telefone",
+    name: "Nome",
+    showing: (shown: string, total: string) => `Mostrando ${shown} de ${total}.`,
+    previewCap: (max: string) => `A prévia vai até ${max}; o CSV traz todos.`,
+    previewCapNoCsv: (max: string) => `A prévia vai até ${max}.`,
+    showMore: (n: string) => `Mostrar mais ${n}`,
+    showLess: "Mostrar menos",
+    summaryEvent: (id: number) => `Evento ${id}`,
+    summaryAllProvinces: "todas as províncias",
+    summaryFileRows: (rows: string, base: string) => `${rows} linhas no arquivo, ${base} na base`,
+    tabsLabel: "Base e contatos removidos",
+    baseTab: "Base",
+    baseHint: "Contatos que vão no CSV.",
+    excludedEmpty: "Nenhum contato removido por esse motivo.",
+    excludedReasons: {
+      optOut: "Opt-out",
+      subscribed: "Já inscritos",
+    } satisfies Record<ExclusionReason, string>,
+    excludedHints: {
+      optOut: "Pediram opt-out da marca (últimos 186 dias). Não vão no CSV.",
+      subscribed: "Membros do clube já inscritos no evento na data escolhida. Não vão no CSV.",
+    } satisfies Record<ExclusionReason, string>,
+  },
+};
+
+export type Messages = typeof pt;
+
+const es: Messages = {
+  appTitle: "Audiencias BMC",
+  logout: "Salir",
+  devBanner: "Modo de desarrollo: login de Google desactivado (VITE_AUTH_DEV_BYPASS).",
+
+  preferences: {
+    theme: "Tema",
+    toDark: "Activar modo oscuro",
+    toLight: "Activar modo claro",
+    language: "Idioma",
+  },
+
+  login: {
+    subtitle: "Bases de contactos para las notificaciones activas de WhatsApp de los eventos BMC.",
+    loading: "Cargando…",
+    hint: "Usá tu cuenta de Google de la empresa.",
+  },
+
+  authNotices: {
+    sessionExpired: "Tu sesión expiró. Ingresá de nuevo.",
+    forbidden: "Acceso restringido a cuentas de la empresa.",
+    missingClientId: "VITE_GOOGLE_CLIENT_ID no está configurado.",
+    gisFailed: "No se pudo cargar el login de Google. Recargá la página.",
+  },
+
+  apiErrors: {
+    network: "No se pudo conectar con la API. Revisá tu conexión e intentá de nuevo.",
+    invalid: "Parámetros inválidos.",
+    unauthorized: "Tu sesión expiró. Ingresá de nuevo.",
+    forbidden: "Acceso restringido a cuentas de la empresa.",
+    server: "Falló la consulta a Stellantis o a Blip. Intentá de nuevo en unos instantes.",
+    tooLarge: "El archivo es demasiado grande para la API (límite de 10 MB). Dividí el reporte en partes más chicas.",
+  },
+  invalidDetail: (detail: string) => `Parámetros inválidos: ${detail}`,
+  unexpectedError: "Error inesperado. Intentá de nuevo.",
+
+  form: {
+    typeLegend: "Tipo de notificación",
+    typeDescriptions: {
+      confirmacion: "Inscriptos en el evento en la fecha elegida.",
+      beneficio: "Inscriptos en el evento en la fecha elegida, menos los opt-outs de la marca.",
+      convocatoria: "Miembros del club de la marca, menos los opt-outs y menos quienes ya están inscriptos en el evento en la fecha elegida.",
+      lanzamiento: "Teléfonos del reporte de Blip subido, menos duplicados, inválidos y opt-outs de la marca.",
+    },
+    eventId: "ID del evento",
+    eventIdPlaceholder: "Ej.: 1234",
+    date: "Fecha del evento",
+    enterEventId: "Ingresá el ID del evento para ver las fechas.",
+    loadingDates: "Buscando fechas…",
+    noDates: "Este evento no tiene inscriptos en ninguna fecha.",
+    select: "Seleccioná…",
+    timeZone: "(Buenos Aires)",
+    brand: "Marca",
+    optional: "(opcional)",
+    imageUrl: "Link de imagen",
+    imageUrlInvalid: "Ingresá una URL completa, que empiece con http:// o https://.",
+    imageUrlHint: "Va en el CSV en la columna “urllink”, repetido para todos los contactos.",
+    file: "Reporte de Blip (CSV)",
+    chooseFile: "Elegir archivo",
+    noFileChosen: "Ningún archivo elegido",
+    fileHint: "CSV exportado del gestor de reportes de Blip, separado por “|”, con la columna UserId. El archivo se lee solo en el navegador.",
+    fileReading: "Leyendo el archivo…",
+    fileLoaded: (n: string, plural: boolean) => `${n} fila${plural ? "s" : ""} en el archivo.`,
+    fileErrors: {
+      noUserId: "El archivo no tiene la columna “UserId”. Verificá que sea el reporte de Blip, separado por “|”.",
+      empty: "El archivo no tiene ninguna fila de datos.",
+      tooMany: "El archivo tiene más de 200.000 filas. Dividí el reporte en partes más chicas.",
+      unreadable: "No se pudo leer el archivo.",
+    },
+    generate: "Generar base",
+    generating: "Generando base…",
+    missing: (fields: string) => `Falta: ${fields}.`,
+    missingFields: { eventId: "ID del evento", date: "fecha", brand: "marca", file: "archivo", imageUrl: "link de imagen" },
+    convocatoriaSlow: "La convocatoria descarga todos los miembros del club y puede tardar algunos segundos.",
+    lanzamientoSlow: "El reporte es grande y la verificación de los opt-outs puede tardar algunos segundos.",
+  },
+
+  provinces: {
+    legend: "Provincias",
+    none: "Ninguna seleccionada: entran todas las provincias.",
+    selected: (n: number) => `${n} seleccionada${n > 1 ? "s" : ""}.`,
+    clear: "Limpiar",
+    otherPlaceholder: "Otro nombre (como figura en el registro)",
+    add: "Agregar",
+    remove: (name: string) => `Quitar ${name}`,
+    matchHint:
+      "La API compara el nombre exacto del registro (sin tener en cuenta tildes, mayúsculas ni espacios). Variantes como “Bs. As.” se tienen que agregar aparte.",
+  },
+
+  image: {
+    alt: "Vista previa del link de imagen",
+    loading: "Cargando vista previa…",
+    loaded: (w: number, h: number) => `Verificá que sea la imagen correcta. Tamaño original: ${w} × ${h} px.`,
+    error:
+      "No se pudo cargar la imagen de este link. Verificá que la URL sea correcta, que apunte directo al archivo de la imagen (y no a una página) y que sea pública. El CSV se puede descargar igual, pero la notificación podría salir sin imagen.",
+  },
+
+  result: {
+    empty: "No se encontraron contactos",
+    count: (n: string, plural: boolean) => `${n} contacto${plural ? "s" : ""}`,
+    download: "Descargar CSV",
+    downloadBlocked: "Corregí el link de imagen para descargar",
+    downloadNeedsImage: "Ingresá el link de imagen para descargar",
+    phone: "Teléfono",
+    name: "Nombre",
+    showing: (shown: string, total: string) => `Mostrando ${shown} de ${total}.`,
+    previewCap: (max: string) => `La vista previa llega hasta ${max}; el CSV trae todos.`,
+    previewCapNoCsv: (max: string) => `La vista previa llega hasta ${max}.`,
+    showMore: (n: string) => `Mostrar ${n} más`,
+    showLess: "Mostrar menos",
+    summaryEvent: (id: number) => `Evento ${id}`,
+    summaryAllProvinces: "todas las provincias",
+    summaryFileRows: (rows: string, base: string) => `${rows} filas en el archivo, ${base} en la base`,
+    tabsLabel: "Base y contactos quitados",
+    baseTab: "Base",
+    baseHint: "Contactos que van en el CSV.",
+    excludedEmpty: "Ningún contacto quitado por este motivo.",
+    excludedReasons: {
+      optOut: "Opt-out",
+      subscribed: "Ya inscriptos",
+    },
+    excludedHints: {
+      optOut: "Pidieron opt-out de la marca (últimos 186 días). No van en el CSV.",
+      subscribed: "Miembros del club ya inscriptos en el evento en la fecha elegida. No van en el CSV.",
+    },
+  },
+};
+
+const en: Messages = {
+  appTitle: "BMC Audiences",
+  logout: "Sign out",
+  devBanner: "Development mode: Google sign-in disabled (VITE_AUTH_DEV_BYPASS).",
+
+  preferences: {
+    theme: "Theme",
+    toDark: "Switch to dark mode",
+    toLight: "Switch to light mode",
+    language: "Language",
+  },
+
+  login: {
+    subtitle: "Contact lists for the active WhatsApp notifications of BMC events.",
+    loading: "Loading…",
+    hint: "Use your company Google account.",
+  },
+
+  authNotices: {
+    sessionExpired: "Your session has expired. Please sign in again.",
+    forbidden: "Access is restricted to company accounts.",
+    missingClientId: "VITE_GOOGLE_CLIENT_ID is not set.",
+    gisFailed: "Could not load Google sign-in. Please reload the page.",
+  },
+
+  apiErrors: {
+    network: "Could not reach the API. Check your connection and try again.",
+    invalid: "Invalid parameters.",
+    unauthorized: "Your session has expired. Please sign in again.",
+    forbidden: "Access is restricted to company accounts.",
+    server: "Failed to fetch data from Stellantis or Blip. Please try again shortly.",
+    tooLarge: "The file is too large for the API (10 MB limit). Split the report into smaller parts.",
+  },
+  invalidDetail: (detail: string) => detail,
+  unexpectedError: "Unexpected error. Please try again.",
+
+  form: {
+    typeLegend: "Notification type",
+    typeDescriptions: {
+      confirmacion: "People registered for the event on the selected date.",
+      beneficio: "People registered for the event on the selected date, minus the brand's opt-outs.",
+      convocatoria: "The brand's club members, minus opt-outs and minus anyone already registered for the event on the selected date.",
+      lanzamiento: "Phone numbers from the uploaded Blip report, minus duplicates, invalid entries and the brand's opt-outs.",
+    },
+    eventId: "Event ID",
+    eventIdPlaceholder: "E.g. 1234",
+    date: "Event date",
+    enterEventId: "Enter the event ID to see its dates.",
+    loadingDates: "Loading dates…",
+    noDates: "This event has no registrations on any date.",
+    select: "Select…",
+    timeZone: "(Buenos Aires)",
+    brand: "Brand",
+    optional: "(optional)",
+    imageUrl: "Image link",
+    imageUrlInvalid: "Enter a full URL starting with http:// or https://.",
+    imageUrlHint: "Goes into the CSV in the “urllink” column, repeated for every contact.",
+    file: "Blip report (CSV)",
+    chooseFile: "Choose file",
+    noFileChosen: "No file chosen",
+    fileHint: "CSV exported from Blip's report manager, separated by “|”, with the UserId column. The file is only read in the browser.",
+    fileReading: "Reading the file…",
+    fileLoaded: (n: string, plural: boolean) => `${n} row${plural ? "s" : ""} in the file.`,
+    fileErrors: {
+      noUserId: "The file has no “UserId” column. Check that it is the Blip report, separated by “|”.",
+      empty: "The file has no data rows.",
+      tooMany: "The file has more than 200,000 rows. Split the report into smaller parts.",
+      unreadable: "Could not read the file.",
+    },
+    generate: "Generate list",
+    generating: "Generating list…",
+    missing: (fields: string) => `Missing: ${fields}.`,
+    missingFields: { eventId: "event ID", date: "date", brand: "brand", file: "file", imageUrl: "image link" },
+    convocatoriaSlow: "Convocatoria downloads every club member and may take a few seconds.",
+    lanzamientoSlow: "The report is large and checking opt-outs may take a few seconds.",
+  },
+
+  provinces: {
+    legend: "Provinces",
+    none: "None selected: all provinces are included.",
+    selected: (n: number) => `${n} selected.`,
+    clear: "Clear",
+    otherPlaceholder: "Another name (as it appears in the records)",
+    add: "Add",
+    remove: (name: string) => `Remove ${name}`,
+    matchHint:
+      "The API matches the exact name in the records (ignoring accents, case and spaces). Variants such as “Bs. As.” must be added separately.",
+  },
+
+  image: {
+    alt: "Image link preview",
+    loading: "Loading preview…",
+    loaded: (w: number, h: number) => `Check that this is the right image. Original size: ${w} × ${h} px.`,
+    error:
+      "Could not load the image from this link. Check that the URL is correct, points directly to the image file (not to a page) and is public. You can still download the CSV, but the notification may go out without an image.",
+  },
+
+  result: {
+    empty: "No contacts found",
+    count: (n: string, plural: boolean) => `${n} contact${plural ? "s" : ""}`,
+    download: "Download CSV",
+    downloadBlocked: "Fix the image link to download",
+    downloadNeedsImage: "Enter the image link to download",
+    phone: "Phone",
+    name: "Name",
+    showing: (shown: string, total: string) => `Showing ${shown} of ${total}.`,
+    previewCap: (max: string) => `The preview stops at ${max}; the CSV has everyone.`,
+    previewCapNoCsv: (max: string) => `The preview stops at ${max}.`,
+    showMore: (n: string) => `Show ${n} more`,
+    showLess: "Show less",
+    summaryEvent: (id: number) => `Event ${id}`,
+    summaryAllProvinces: "all provinces",
+    summaryFileRows: (rows: string, base: string) => `${rows} rows in the file, ${base} in the list`,
+    tabsLabel: "List and removed contacts",
+    baseTab: "List",
+    baseHint: "Contacts that go into the CSV.",
+    excludedEmpty: "No contacts removed for this reason.",
+    excludedReasons: {
+      optOut: "Opt-out",
+      subscribed: "Already registered",
+    },
+    excludedHints: {
+      optOut: "Opted out of the brand (last 186 days). Not included in the CSV.",
+      subscribed: "Club members already registered for the event on the selected date. Not included in the CSV.",
+    },
+  },
+};
+
+export const MESSAGES: Record<Locale, Messages> = { pt, es, en };

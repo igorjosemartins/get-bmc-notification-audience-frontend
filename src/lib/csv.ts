@@ -1,0 +1,59 @@
+import Papa from "papaparse";
+import type { Contact } from "../api";
+import { CSV_HEADERS, DISPLAY_TIME_ZONE } from "../constants";
+
+// O link de imagem vai na 2ª coluna e se repete em todas as linhas.
+// Sem `withName` (tipos por arquivo, como o lanzamiento), o CSV sai só com phone e urllink.
+export function buildCsv(contacts: Contact[], imageUrl: string, withName: boolean) {
+  const fields = withName
+    ? [CSV_HEADERS.phone, CSV_HEADERS.imageUrl, CSV_HEADERS.name]
+    : [CSV_HEADERS.phone, CSV_HEADERS.imageUrl];
+  const data = contacts.map(c => (withName ? [c.phone, imageUrl, c.name ?? ""] : [c.phone, imageUrl]));
+  const csv = Papa.unparse({ fields, data }, { newline: "\r\n" });
+  // BOM UTF-8 para o Excel não corromper os acentos.
+  return "﻿" + csv;
+}
+
+export function downloadCsv(contents: string, fileName: string) {
+  const blob = new Blob([contents], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const slug = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+// Data AAAA-MM-DD no fuso de Buenos Aires.
+export function isoDay(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: DISPLAY_TIME_ZONE }).format(date);
+}
+
+// audiencia_<tipo>_<marca>_<data>.csv (nos tipos por arquivo, a data é a da geração)
+export function csvFileName(parts: { type: string; brand?: string; date: Date }) {
+  return ["audiencia", parts.type, parts.brand && slug(parts.brand), isoDay(parts.date)].filter(Boolean).join("_") + ".csv";
+}
+
+// Lê o relatório da Blip (separado por "|") e devolve os valores brutos da coluna UserId.
+// O arquivo fica só em memória. `null` = o cabeçalho não tem a coluna UserId.
+export async function readUserIds(file: File): Promise<string[] | null> {
+  const text = await file.text();
+  const { data, meta } = Papa.parse<Record<string, string>>(text, {
+    header: true,
+    delimiter: "|",
+    skipEmptyLines: true,
+    transformHeader: h => h.replace(/^﻿/, "").trim(),
+  });
+  if (!meta.fields?.includes("UserId")) return null;
+  return data.map(row => row.UserId ?? "");
+}
