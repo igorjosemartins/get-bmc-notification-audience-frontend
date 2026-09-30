@@ -9,9 +9,9 @@ export function buildCsv(contacts: Contact[], imageUrl: string, withName: boolea
     ? [CSV_HEADERS.phone, CSV_HEADERS.imageUrl, CSV_HEADERS.name]
     : [CSV_HEADERS.phone, CSV_HEADERS.imageUrl];
   const data = contacts.map(c => (withName ? [c.phone, imageUrl, c.name ?? ""] : [c.phone, imageUrl]));
-  const csv = Papa.unparse({ fields, data }, { newline: "\r\n" });
-  // BOM UTF-8 para o Excel não corromper os acentos.
-  return "﻿" + csv;
+  // UTF-8 sem BOM: a plataforma de disparo recusa o arquivo com BOM
+  // ("Utilize somente caracteres no formato UTF-8"). Efeito colateral: o Excel mostra os acentos errado.
+  return Papa.unparse({ fields, data }, { newline: "\r\n" });
 }
 
 export function downloadCsv(contents: string, fileName: string) {
