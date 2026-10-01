@@ -150,7 +150,7 @@ const pt = {
       subscribed: "Já inscritos",
     } satisfies Record<ExclusionReason, string>,
     excludedHints: {
-      optOut: "Pediram opt-out da marca (últimos 186 dias). Não vão no CSV.",
+      optOut: "Pediram opt-out da marca (últimos 188 dias). Não vão no CSV.",
       subscribed: "Membros do clube já inscritos no evento na data escolhida. Não vão no CSV.",
     } satisfies Record<ExclusionReason, string>,
   },
@@ -280,7 +280,7 @@ const es: Messages = {
       subscribed: "Ya inscriptos",
     },
     excludedHints: {
-      optOut: "Pidieron opt-out de la marca (últimos 186 días). No van en el CSV.",
+      optOut: "Pidieron opt-out de la marca (últimos 188 días). No van en el CSV.",
       subscribed: "Miembros del club ya inscriptos en el evento en la fecha elegida. No van en el CSV.",
     },
   },
@@ -408,7 +408,7 @@ const en: Messages = {
       subscribed: "Already registered",
     },
     excludedHints: {
-      optOut: "Opted out of the brand (last 186 days). Not included in the CSV.",
+      optOut: "Opted out of the brand (last 188 days). Not included in the CSV.",
       subscribed: "Club members already registered for the event on the selected date. Not included in the CSV.",
     },
   },
