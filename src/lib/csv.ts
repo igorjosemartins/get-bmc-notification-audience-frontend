@@ -3,7 +3,7 @@ import type { Contact } from "../api";
 import { CSV_HEADERS, DISPLAY_TIME_ZONE, hasButtonVar, hasContactName, type NotificationType } from "../constants";
 
 // Colunas por tipo: phone, urllink (o link de imagem, repetido em todas as linhas),
-// varButton (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento, que não tem nome).
+// buttonVar (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento, que não tem nome).
 export function buildCsv(contacts: Contact[], imageUrl: string, type: NotificationType) {
   const withButtonVar = hasButtonVar(type);
   const withName = hasContactName(type);

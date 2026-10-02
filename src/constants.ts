@@ -15,7 +15,7 @@ export const needsBrand = (type: NotificationType) => type !== "confirmacion";
 export const needsProvinces = (type: NotificationType) => type === "convocatoria";
 // Nos tipos por arquivo a API devolve só o telefone, e o CSV sai sem a coluna de nome.
 export const hasContactName = (type: NotificationType) => !usesFile(type);
-// A convocatoria leva no CSV a coluna varButton (telefone sem o "+"), usada pelo botão da mensagem.
+// A convocatoria leva no CSV a coluna buttonVar (telefone sem o "+"), usada pelo botão da mensagem.
 export const hasButtonVar = (type: NotificationType) => type === "convocatoria";
 
 // Limite de UserIds aceito pelo POST /audience.
@@ -56,6 +56,6 @@ export const PROVINCES = [
 export const DISPLAY_TIME_ZONE = "America/Argentina/Buenos_Aires";
 
 // Cabeçalhos do CSV esperados pela ferramenta de disparo.
-// Ordem: phone, urllink (link de imagem, obrigatório), varButton (só convocatoria),
+// Ordem: phone, urllink (link de imagem, obrigatório), buttonVar (só convocatoria),
 // 1 (nome; fora nos tipos sem nome, como o lanzamiento).
-export const CSV_HEADERS = { phone: "phone", imageUrl: "urllink", buttonVar: "varButton", name: "1" } as const;
+export const CSV_HEADERS = { phone: "phone", imageUrl: "urllink", buttonVar: "buttonVar", name: "1" } as const;
