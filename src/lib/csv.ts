@@ -1,14 +1,24 @@
 import Papa from "papaparse";
 import type { Contact } from "../api";
-import { CSV_HEADERS, DISPLAY_TIME_ZONE } from "../constants";
+import { CSV_HEADERS, DISPLAY_TIME_ZONE, hasButtonVar, hasContactName, type NotificationType } from "../constants";
 
-// O link de imagem vai na 2ª coluna e se repete em todas as linhas.
-// Sem `withName` (tipos por arquivo, como o lanzamiento), o CSV sai só com phone e urllink.
-export function buildCsv(contacts: Contact[], imageUrl: string, withName: boolean) {
-  const fields = withName
-    ? [CSV_HEADERS.phone, CSV_HEADERS.imageUrl, CSV_HEADERS.name]
-    : [CSV_HEADERS.phone, CSV_HEADERS.imageUrl];
-  const data = contacts.map(c => (withName ? [c.phone, imageUrl, c.name ?? ""] : [c.phone, imageUrl]));
+// Colunas por tipo: phone, urllink (o link de imagem, repetido em todas as linhas),
+// varButton (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento, que não tem nome).
+export function buildCsv(contacts: Contact[], imageUrl: string, type: NotificationType) {
+  const withButtonVar = hasButtonVar(type);
+  const withName = hasContactName(type);
+  const fields = [
+    CSV_HEADERS.phone,
+    CSV_HEADERS.imageUrl,
+    ...(withButtonVar ? [CSV_HEADERS.buttonVar] : []),
+    ...(withName ? [CSV_HEADERS.name] : []),
+  ];
+  const data = contacts.map(c => [
+    c.phone,
+    imageUrl,
+    ...(withButtonVar ? [c.phone.replace(/^\+/, "")] : []),
+    ...(withName ? [c.name ?? ""] : []),
+  ]);
   // UTF-8 sem BOM: a plataforma de disparo recusa o arquivo com BOM
   // ("Utilize somente caracteres no formato UTF-8"). Efeito colateral: o Excel mostra os acentos errado.
   return Papa.unparse({ fields, data }, { newline: "\r\n" });

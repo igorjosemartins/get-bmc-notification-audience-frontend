@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Contact, Excluded } from "../api";
-import { hasContactName, NOTIFICATION_TYPES } from "../constants";
+import { NOTIFICATION_TYPES } from "../constants";
 import { useI18n } from "../i18n/I18nContext";
 import type { SummaryData } from "../i18n/messages";
 import { buildCsv, downloadCsv } from "../lib/csv";
@@ -58,7 +58,7 @@ export function ResultPanel({ contacts, excluded, fileName, summary, imageUrl, i
             type="button"
             disabled={downloadBlocked !== undefined}
             title={downloadBlocked}
-            onClick={() => downloadCsv(buildCsv(contacts, imageUrl, hasContactName(summary.type)), fileName)}
+            onClick={() => downloadCsv(buildCsv(contacts, imageUrl, summary.type), fileName)}
           >
             {t.result.download}
           </button>
