@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { config } from "../config";
+import { loginWithPassword as postLogin } from "../api";
 import type { AuthNotice } from "../i18n/messages";
 
 export interface User {
@@ -22,7 +23,12 @@ interface AuthState {
   /** Aviso mostrado na tela de login (sessão expirada, conta de fora do domínio...). */
   notice: AuthNotice | null;
   devBypass: boolean;
+  /** Métodos de login exibidos na tela (VITE_GOOGLE_LOGIN_ENABLED / VITE_PASSWORD_LOGIN_ENABLED). */
+  googleLoginEnabled: boolean;
+  passwordLoginEnabled: boolean;
   renderButton: (el: HTMLElement, locale: string) => void;
+  /** E-mail da empresa + senha compartilhada. Lança LoginError (api.ts) quando falha. */
+  loginWithPassword: (email: string, password: string) => Promise<void>;
   logout: (notice?: AuthNotice) => void;
   /** Chamar quando a API responder 401: descarta o token e tenta relogar em silêncio. */
   handleUnauthorized: () => void;
@@ -30,7 +36,8 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-// Só o ID token fica no sessionStorage (some ao fechar a aba). Nunca dados da base.
+// Só o token fica no sessionStorage (some ao fechar a aba). Nunca dados da base.
+// Pode ser o ID token do Google ou o token de sessão da API (login com senha): os dois são JWT com `email` e `exp`.
 const STORAGE_KEY = "bmc-audience:id-token";
 // Descarta o token um pouco antes de expirar para não mandar um token vencido.
 const EXPIRY_MARGIN_MS = 60_000;
@@ -99,6 +106,7 @@ function waitForGis(timeoutMs = 10_000) {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const devBypass = config.authDevBypass;
+  const { googleLoginEnabled, passwordLoginEnabled } = config;
   const [session, setSession] = useState<Session | null>(() => (devBypass ? null : readStoredSession()));
   const [ready, setReady] = useState(devBypass);
   const [notice, setNotice] = useState<AuthNotice | null>(null);
@@ -112,6 +120,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (devBypass) return;
+    if (!googleLoginEnabled) {
+      setReady(true);
+      return;
+    }
     if (!config.googleClientId) {
       setNotice("missingClientId");
       setReady(true);
@@ -143,9 +155,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [devBypass, setToken]);
+  }, [devBypass, googleLoginEnabled, setToken]);
 
-  // ID token dura 1h: ao vencer, descarta e tenta renovar em silêncio (auto_select).
+  // Ao vencer (1h no Google, 8h no login com senha), descarta o token. Só o Google renova em silêncio (auto_select).
   useEffect(() => {
     if (!session) return;
     const ms = session.expiresAt - EXPIRY_MARGIN_MS - Date.now();
@@ -161,6 +173,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     el.replaceChildren();
     gisRef.current?.renderButton(el, { theme: "outline", size: "large", text: "signin_with", shape: "pill", locale });
   }, []);
+
+  const loginWithPassword = useCallback(
+    async (email: string, password: string) => {
+      const { token } = await postLogin(email, password);
+      setNotice(null);
+      setToken(token);
+    },
+    [setToken],
+  );
 
   const logout = useCallback(
     (next?: AuthNotice) => {
@@ -184,11 +205,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: devBypass ? { email: "dev-bypass" } : session?.user ?? null,
       token: session?.token ?? null,
       notice,
+      googleLoginEnabled,
+      passwordLoginEnabled,
       renderButton,
+      loginWithPassword,
       logout,
       handleUnauthorized,
     }),
-    [ready, devBypass, session, notice, renderButton, logout, handleUnauthorized],
+    [
+      ready,
+      devBypass,
+      session,
+      notice,
+      googleLoginEnabled,
+      passwordLoginEnabled,
+      renderButton,
+      loginWithPassword,
+      logout,
+      handleUnauthorized,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

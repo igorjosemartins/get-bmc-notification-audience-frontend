@@ -81,6 +81,53 @@ async function request<T>(path: string, init: RequestInit, token: string | null)
   }
 }
 
+export type LoginErrorKind = "invalidCredentials" | "tooManyAttempts" | "invalid" | "network" | "server";
+
+// Erros do login são tratados à parte: aqui um 401 é senha errada, não sessão expirada.
+export class LoginError extends Error {
+  constructor(
+    public readonly kind: LoginErrorKind,
+    public readonly detail?: string,
+    /** Só no tooManyAttempts: segundos até poder tentar de novo (header Retry-After). */
+    public readonly retryAfterSeconds?: number,
+  ) {
+    super(detail ?? kind);
+  }
+}
+
+export interface LoginResponse {
+  token: string;
+  expiresAt: string;
+  user: { email: string };
+}
+
+export async function loginWithPassword(email: string, password: string) {
+  let res: Response;
+  try {
+    res = await fetch(`${config.apiUrl}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    throw new LoginError("network");
+  }
+
+  if (res.ok) return (await res.json()) as LoginResponse;
+
+  const body = (await res.json().catch(() => null)) as { message?: string } | null;
+  switch (res.status) {
+    case 400:
+      throw new LoginError("invalid", body?.message);
+    case 401:
+      throw new LoginError("invalidCredentials");
+    case 429:
+      throw new LoginError("tooManyAttempts", undefined, Number(res.headers.get("Retry-After")) || undefined);
+    default:
+      throw new LoginError("server");
+  }
+}
+
 export function fetchAvailableDates(eventId: number, token: string | null, signal?: AbortSignal) {
   const params = new URLSearchParams({ eventId: String(eventId) });
   return request<ListResponse<AvailableDate>>(`/audience-available-dates?${params}`, { signal }, token);

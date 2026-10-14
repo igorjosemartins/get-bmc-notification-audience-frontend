@@ -1,4 +1,4 @@
-import type { ApiErrorKind } from "../api";
+import type { ApiErrorKind, LoginErrorKind } from "../api";
 import type { NotificationType } from "../constants";
 
 export type Locale = "pt" | "es" | "en";
@@ -31,7 +31,7 @@ export interface SummaryData {
 const pt = {
   appTitle: "Audiências BMC",
   logout: "Sair",
-  devBanner: "Modo de desenvolvimento: login Google desativado (VITE_AUTH_DEV_BYPASS).",
+  devBanner: "Modo de desenvolvimento: login desativado (VITE_AUTH_DEV_BYPASS).",
 
   preferences: {
     theme: "Tema",
@@ -44,6 +44,21 @@ const pt = {
     subtitle: "Bases de contatos para as notificações ativas de WhatsApp dos eventos BMC.",
     loading: "Carregando…",
     hint: "Use sua conta Google da empresa.",
+    or: "ou",
+    email: "E-mail",
+    emailPlaceholder: "nome@digitalbot.com.br",
+    password: "Senha",
+    submit: "Entrar",
+    submitting: "Entrando…",
+    passwordHint: "Use seu e-mail da empresa e a senha de acesso compartilhada.",
+    noMethod: "Nenhuma forma de login habilitada (VITE_GOOGLE_LOGIN_ENABLED / VITE_PASSWORD_LOGIN_ENABLED).",
+    errors: {
+      invalidCredentials: "E-mail ou senha incorretos.",
+      tooManyAttempts: (minutes: number) => `Muitas tentativas com senha errada. Tente de novo em ${minutes} min.`,
+      invalid: "Dados inválidos.",
+      network: "Não foi possível conectar à API. Verifique sua conexão e tente de novo.",
+      server: "Falha no servidor. Tente de novo em instantes.",
+    } satisfies Record<LoginErrorKind, unknown>,
   },
 
   authNotices: {
@@ -161,7 +176,7 @@ export type Messages = typeof pt;
 const es: Messages = {
   appTitle: "Audiencias BMC",
   logout: "Salir",
-  devBanner: "Modo de desarrollo: login de Google desactivado (VITE_AUTH_DEV_BYPASS).",
+  devBanner: "Modo de desarrollo: login desactivado (VITE_AUTH_DEV_BYPASS).",
 
   preferences: {
     theme: "Tema",
@@ -174,6 +189,21 @@ const es: Messages = {
     subtitle: "Bases de contactos para las notificaciones activas de WhatsApp de los eventos BMC.",
     loading: "Cargando…",
     hint: "Usá tu cuenta de Google de la empresa.",
+    or: "o",
+    email: "Correo electrónico",
+    emailPlaceholder: "nombre@digitalbot.com.br",
+    password: "Contraseña",
+    submit: "Ingresar",
+    submitting: "Ingresando…",
+    passwordHint: "Usá tu correo de la empresa y la contraseña de acceso compartida.",
+    noMethod: "No hay ningún método de login habilitado (VITE_GOOGLE_LOGIN_ENABLED / VITE_PASSWORD_LOGIN_ENABLED).",
+    errors: {
+      invalidCredentials: "Correo o contraseña incorrectos.",
+      tooManyAttempts: (minutes: number) => `Demasiados intentos con contraseña incorrecta. Intentá de nuevo en ${minutes} min.`,
+      invalid: "Datos inválidos.",
+      network: "No se pudo conectar con la API. Revisá tu conexión e intentá de nuevo.",
+      server: "Falla en el servidor. Intentá de nuevo en unos instantes.",
+    },
   },
 
   authNotices: {
@@ -289,7 +319,7 @@ const es: Messages = {
 const en: Messages = {
   appTitle: "BMC Audiences",
   logout: "Sign out",
-  devBanner: "Development mode: Google sign-in disabled (VITE_AUTH_DEV_BYPASS).",
+  devBanner: "Development mode: sign-in disabled (VITE_AUTH_DEV_BYPASS).",
 
   preferences: {
     theme: "Theme",
@@ -302,6 +332,21 @@ const en: Messages = {
     subtitle: "Contact lists for the active WhatsApp notifications of BMC events.",
     loading: "Loading…",
     hint: "Use your company Google account.",
+    or: "or",
+    email: "Email",
+    emailPlaceholder: "name@digitalbot.com.br",
+    password: "Password",
+    submit: "Sign in",
+    submitting: "Signing in…",
+    passwordHint: "Use your company email and the shared access password.",
+    noMethod: "No sign-in method enabled (VITE_GOOGLE_LOGIN_ENABLED / VITE_PASSWORD_LOGIN_ENABLED).",
+    errors: {
+      invalidCredentials: "Incorrect email or password.",
+      tooManyAttempts: (minutes: number) => `Too many wrong passwords. Try again in ${minutes} min.`,
+      invalid: "Invalid data.",
+      network: "Could not connect to the API. Check your connection and try again.",
+      server: "Server error. Please try again in a moment.",
+    },
   },
 
   authNotices: {
