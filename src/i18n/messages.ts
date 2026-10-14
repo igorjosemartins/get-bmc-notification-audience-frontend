@@ -11,7 +11,7 @@ export const LOCALES: { value: Locale; label: string; name: string; intl: string
 
 export type AuthNotice = "sessionExpired" | "forbidden" | "missingClientId" | "gisFailed";
 
-export type FileError = "noUserId" | "empty" | "tooMany" | "unreadable";
+export type FileError = "noUserId" | "empty" | "noValidUsers" | "unreadable" | "duplicate";
 
 // Motivos de exclusão conhecidos; outros que a API devolver aparecem com o nome da chave.
 export type ExclusionReason = "optOut" | "subscribed";
@@ -24,8 +24,8 @@ export interface SummaryData {
   brand?: string;
   /** undefined: tipo sem filtro de província; []: todas. */
   provinces?: string[];
-  /** Tipos por arquivo: nome do arquivo e total de linhas (UserIds) enviadas. */
-  file?: { name: string; rows: number };
+  /** Tipos por arquivo: nomes dos arquivos, total de linhas lidas e usuários enviados (válidos e sem repetidos). */
+  files?: { names: string[]; rows: number; users: number };
 }
 
 const pt = {
@@ -100,17 +100,24 @@ const pt = {
     imageUrl: "Link de imagem",
     imageUrlInvalid: "Informe uma URL completa, começando com http:// ou https://.",
     imageUrlHint: "Entra no CSV na coluna “urllink”, repetido para todos os contatos.",
-    file: "Relatório da Blip (CSV)",
-    chooseFile: "Escolher arquivo",
-    noFileChosen: "Nenhum arquivo escolhido",
-    fileHint: "CSV exportado do gerenciador de relatórios da Blip, separado por “|”, com a coluna UserId. O arquivo é lido só no navegador.",
-    fileReading: "Lendo o arquivo…",
-    fileLoaded: (n: string, plural: boolean) => `${n} linha${plural ? "s" : ""} no arquivo.`,
+    file: "Relatórios da Blip (CSV)",
+    chooseFile: "Adicionar arquivos",
+    noFileChosen: "Nenhum arquivo adicionado",
+    fileHint: "CSV exportado do gerenciador de relatórios da Blip, separado por “|”, com a coluna UserId. Se o relatório veio dividido em partes, adicione todas. Só os usuários de WhatsApp válidos, sem repetidos, são enviados. Os arquivos são lidos só no navegador.",
+    fileReading: "Lendo os arquivos…",
+    fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
+      `${rows} linha${rowsPlural ? "s" : ""} · ${users} usuário${usersPlural ? "s" : ""}`,
+    filesLoaded: (rows: string, files: number, users: string, usersPlural: boolean) =>
+      `${rows} linhas em ${files} arquivo${files > 1 ? "s" : ""} → ${users} usuário${usersPlural ? "s" : ""} único${usersPlural ? "s" : ""} para enviar.`,
+    removeFile: "Remover",
+    removeFileLabel: (name: string) => `Remover ${name}`,
+    fileRejected: (name: string, reason: string) => `“${name}” não foi adicionado: ${reason}`,
     fileErrors: {
-      noUserId: "O arquivo não tem a coluna “UserId”. Confira se é o relatório da Blip, separado por “|”.",
-      empty: "O arquivo não tem nenhuma linha de dados.",
-      tooMany: "O arquivo tem mais de 200.000 linhas. Divida o relatório em partes menores.",
-      unreadable: "Não foi possível ler o arquivo.",
+      noUserId: "não tem a coluna “UserId”. Confira se é o relatório da Blip, separado por “|”.",
+      empty: "não tem nenhuma linha de dados.",
+      noValidUsers: "nenhuma linha tem um UserId de WhatsApp válido (<número>@wa.gw.msging.net).",
+      unreadable: "não foi possível ler o arquivo.",
+      duplicate: "esse arquivo já está na lista.",
     } satisfies Record<FileError, string>,
     generate: "Gerar base",
     generating: "Gerando base…",
@@ -155,7 +162,8 @@ const pt = {
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
     summaryAllProvinces: "todas as províncias",
-    summaryFileRows: (rows: string, base: string) => `${rows} linhas no arquivo, ${base} na base`,
+    summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
+      `${rows} linhas ${multiple ? "nos arquivos" : "no arquivo"}, ${users} usuários únicos, ${base} na base`,
     tabsLabel: "Base e contatos removidos",
     baseTab: "Base",
     baseHint: "Contatos que vão no CSV.",
@@ -245,17 +253,24 @@ const es: Messages = {
     imageUrl: "Link de imagen",
     imageUrlInvalid: "Ingresá una URL completa, que empiece con http:// o https://.",
     imageUrlHint: "Va en el CSV en la columna “urllink”, repetido para todos los contactos.",
-    file: "Reporte de Blip (CSV)",
-    chooseFile: "Elegir archivo",
-    noFileChosen: "Ningún archivo elegido",
-    fileHint: "CSV exportado del gestor de reportes de Blip, separado por “|”, con la columna UserId. El archivo se lee solo en el navegador.",
-    fileReading: "Leyendo el archivo…",
-    fileLoaded: (n: string, plural: boolean) => `${n} fila${plural ? "s" : ""} en el archivo.`,
+    file: "Reportes de Blip (CSV)",
+    chooseFile: "Agregar archivos",
+    noFileChosen: "Ningún archivo agregado",
+    fileHint: "CSV exportado del gestor de reportes de Blip, separado por “|”, con la columna UserId. Si el reporte vino dividido en partes, agregalas todas. Solo se envían los usuarios de WhatsApp válidos, sin repetidos. Los archivos se leen solo en el navegador.",
+    fileReading: "Leyendo los archivos…",
+    fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
+      `${rows} fila${rowsPlural ? "s" : ""} · ${users} usuario${usersPlural ? "s" : ""}`,
+    filesLoaded: (rows: string, files: number, users: string, usersPlural: boolean) =>
+      `${rows} filas en ${files} archivo${files > 1 ? "s" : ""} → ${users} usuario${usersPlural ? "s" : ""} único${usersPlural ? "s" : ""} para enviar.`,
+    removeFile: "Quitar",
+    removeFileLabel: (name: string) => `Quitar ${name}`,
+    fileRejected: (name: string, reason: string) => `“${name}” no se agregó: ${reason}`,
     fileErrors: {
-      noUserId: "El archivo no tiene la columna “UserId”. Verificá que sea el reporte de Blip, separado por “|”.",
-      empty: "El archivo no tiene ninguna fila de datos.",
-      tooMany: "El archivo tiene más de 200.000 filas. Dividí el reporte en partes más chicas.",
-      unreadable: "No se pudo leer el archivo.",
+      noUserId: "no tiene la columna “UserId”. Verificá que sea el reporte de Blip, separado por “|”.",
+      empty: "no tiene ninguna fila de datos.",
+      noValidUsers: "ninguna fila tiene un UserId de WhatsApp válido (<número>@wa.gw.msging.net).",
+      unreadable: "no se pudo leer el archivo.",
+      duplicate: "ese archivo ya está en la lista.",
     },
     generate: "Generar base",
     generating: "Generando base…",
@@ -300,7 +315,8 @@ const es: Messages = {
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
     summaryAllProvinces: "todas las provincias",
-    summaryFileRows: (rows: string, base: string) => `${rows} filas en el archivo, ${base} en la base`,
+    summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
+      `${rows} filas ${multiple ? "en los archivos" : "en el archivo"}, ${users} usuarios únicos, ${base} en la base`,
     tabsLabel: "Base y contactos quitados",
     baseTab: "Base",
     baseHint: "Contactos que van en el CSV.",
@@ -388,17 +404,24 @@ const en: Messages = {
     imageUrl: "Image link",
     imageUrlInvalid: "Enter a full URL starting with http:// or https://.",
     imageUrlHint: "Goes into the CSV in the “urllink” column, repeated for every contact.",
-    file: "Blip report (CSV)",
-    chooseFile: "Choose file",
-    noFileChosen: "No file chosen",
-    fileHint: "CSV exported from Blip's report manager, separated by “|”, with the UserId column. The file is only read in the browser.",
-    fileReading: "Reading the file…",
-    fileLoaded: (n: string, plural: boolean) => `${n} row${plural ? "s" : ""} in the file.`,
+    file: "Blip reports (CSV)",
+    chooseFile: "Add files",
+    noFileChosen: "No files added",
+    fileHint: "CSV exported from Blip's report manager, separated by “|”, with the UserId column. If the report came split into parts, add them all. Only valid WhatsApp users, without repeats, are sent. The files are only read in the browser.",
+    fileReading: "Reading the files…",
+    fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
+      `${rows} row${rowsPlural ? "s" : ""} · ${users} user${usersPlural ? "s" : ""}`,
+    filesLoaded: (rows: string, files: number, users: string, usersPlural: boolean) =>
+      `${rows} rows in ${files} file${files > 1 ? "s" : ""} → ${users} unique user${usersPlural ? "s" : ""} to send.`,
+    removeFile: "Remove",
+    removeFileLabel: (name: string) => `Remove ${name}`,
+    fileRejected: (name: string, reason: string) => `“${name}” was not added: ${reason}`,
     fileErrors: {
-      noUserId: "The file has no “UserId” column. Check that it is the Blip report, separated by “|”.",
-      empty: "The file has no data rows.",
-      tooMany: "The file has more than 200,000 rows. Split the report into smaller parts.",
-      unreadable: "Could not read the file.",
+      noUserId: "it has no “UserId” column. Check that it is the Blip report, separated by “|”.",
+      empty: "it has no data rows.",
+      noValidUsers: "no row has a valid WhatsApp UserId (<number>@wa.gw.msging.net).",
+      unreadable: "the file could not be read.",
+      duplicate: "this file is already in the list.",
     },
     generate: "Generate list",
     generating: "Generating list…",
@@ -443,7 +466,8 @@ const en: Messages = {
     showLess: "Show less",
     summaryEvent: (id: number) => `Event ${id}`,
     summaryAllProvinces: "all provinces",
-    summaryFileRows: (rows: string, base: string) => `${rows} rows in the file, ${base} in the list`,
+    summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
+      `${rows} rows in the ${multiple ? "files" : "file"}, ${users} unique users, ${base} in the list`,
     tabsLabel: "List and removed contacts",
     baseTab: "List",
     baseHint: "Contacts that go into the CSV.",

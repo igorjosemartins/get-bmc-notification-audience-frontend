@@ -54,9 +54,21 @@ export function csvFileName(parts: { type: string; brand?: string; date: Date })
   return ["audiencia", parts.type, parts.brand && slug(parts.brand), isoDay(parts.date)].filter(Boolean).join("_") + ".csv";
 }
 
-// Lê o relatório da Blip (separado por "|") e devolve os valores brutos da coluna UserId.
+// UserId de WhatsApp válido: "<número com código do país>@wa.gw.msging.net".
+// Mesma regra de getPhoneFromUserId na API (backend/src/helpers/blipHelper.ts), que continua validando.
+const WHATSAPP_USER_ID = /^\d{8,15}@wa\.gw\.msging\.net$/i;
+
+export interface ReportUserIds {
+  /** Linhas de dados do arquivo (o relatório tem uma linha por evento, então muitas são do mesmo usuário). */
+  rows: number;
+  /** UserIds válidos do arquivo, sem repetidos. */
+  userIds: string[];
+}
+
+// Lê o relatório da Blip (separado por "|") e devolve só os UserIds de WhatsApp válidos, sem repetidos:
+// um relatório de 130 mil linhas costuma virar alguns milhares de usuários, e só eles vão para a API.
 // O arquivo fica só em memória. `null` = o cabeçalho não tem a coluna UserId.
-export async function readUserIds(file: File): Promise<string[] | null> {
+export async function readUserIds(file: File): Promise<ReportUserIds | null> {
   const text = await file.text();
   const { data, meta } = Papa.parse<Record<string, string>>(text, {
     header: true,
@@ -65,5 +77,11 @@ export async function readUserIds(file: File): Promise<string[] | null> {
     transformHeader: h => h.replace(/^﻿/, "").trim(),
   });
   if (!meta.fields?.includes("UserId")) return null;
-  return data.map(row => row.UserId ?? "");
+
+  const userIds = new Set<string>();
+  for (const row of data) {
+    const userId = (row.UserId ?? "").trim().toLowerCase();
+    if (WHATSAPP_USER_ID.test(userId)) userIds.add(userId);
+  }
+  return { rows: data.length, userIds: [...userIds] };
 }

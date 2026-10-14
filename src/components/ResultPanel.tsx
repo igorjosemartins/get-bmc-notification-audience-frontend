@@ -38,8 +38,14 @@ export function ResultPanel({ contacts, excluded, fileName, summary, imageUrl, i
     summary.eventId !== undefined && t.result.summaryEvent(summary.eventId),
     summary.date,
     summary.provinces && (summary.provinces.length ? summary.provinces.join(", ") : t.result.summaryAllProvinces),
-    summary.file && summary.file.name,
-    summary.file && t.result.summaryFileRows(fmt(summary.file.rows), fmt(contacts.length)),
+    summary.files && summary.files.names.join(", "),
+    summary.files &&
+      t.result.summaryFileRows(
+        fmt(summary.files.rows),
+        fmt(summary.files.users),
+        fmt(contacts.length),
+        summary.files.names.length > 1,
+      ),
   ]
     .filter(Boolean)
     .join(" · ");

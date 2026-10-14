@@ -14,7 +14,6 @@ import { useAuth } from "../auth/AuthContext";
 import {
   BRANDS,
   DISPLAY_TIME_ZONE,
-  MAX_FILE_USER_IDS,
   NOTIFICATION_TYPES,
   needsBrand,
   needsEvent,
@@ -37,11 +36,23 @@ interface Result {
   summary: SummaryData;
 }
 
-// Relatório lido em memória: só o nome (para o resumo) e os UserIds brutos.
+// Relatório lido em memória: o nome (para a lista e o resumo), a chave que identifica o arquivo,
+// quantas linhas ele tinha e os UserIds válidos, sem repetidos (as linhas em si não ficam guardadas).
 interface UploadedFile {
+  key: string;
   name: string;
+  rows: number;
   userIds: string[];
 }
+
+// Arquivo recusado: aparece com o nome e o motivo, sem afetar os arquivos já aceitos.
+interface RejectedFile {
+  name: string;
+  error: FileError;
+}
+
+// Mesmo nome, tamanho e data de modificação = o mesmo arquivo escolhido de novo.
+const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
 
 const parseEventId = (value: string) => (/^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null);
 
@@ -71,10 +82,9 @@ export function AudienceForm() {
   const [brand, setBrand] = useState<Brand | "">("");
   const [provinces, setProvinces] = useState<string[]>([]);
   const [imageUrlInput, setImageUrlInput] = useState("");
-  const [file, setFile] = useState<UploadedFile | null>(null);
-  // Nome do último arquivo escolhido, exibido mesmo quando ele é recusado.
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [fileError, setFileError] = useState<FileError | null>(null);
+  // Um relatório da Blip pode vir dividido em várias partes: todas são juntadas num único envio.
+  const [files, setFiles] = useState<UploadedFile[]>([]);
+  const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>([]);
   const [fileReading, setFileReading] = useState(false);
   const fileReadId = useRef(0);
 
@@ -116,7 +126,7 @@ export function AudienceForm() {
   useEffect(() => {
     setResult(null);
     setError(null);
-  }, [type, eventIdInput, isoDate, brand, provinces, file]);
+  }, [type, eventIdInput, isoDate, brand, provinces, files]);
 
   // Busca as datas do evento (com debounce). A data é obrigatória em todos os tipos.
   useEffect(() => {
@@ -149,48 +159,77 @@ export function AudienceForm() {
 
   useEffect(() => () => audienceAbort.current?.abort(), []);
 
-  // Descarta o arquivo anexado (e uma leitura em andamento).
-  const clearFile = () => {
+  // Descarta os arquivos anexados (e uma leitura em andamento).
+  const clearFiles = () => {
     fileReadId.current++;
-    setFile(null);
-    setFileName(null);
-    setFileError(null);
+    setFiles([]);
+    setRejectedFiles([]);
     setFileReading(false);
   };
 
-  // Trocar de tipo descarta o arquivo: a base anexada não fica na memória.
+  // Trocar de tipo descarta os arquivos: a base anexada não fica na memória.
   const changeType = (next: NotificationType) => {
     setType(next);
-    clearFile();
+    clearFiles();
   };
 
-  // O arquivo é lido na hora da escolha, para avisar antes de chamar a API.
-  const onFileChange = async (selected: File | undefined) => {
-    clearFile();
-    if (!selected) return;
-    const readId = fileReadId.current;
-    setFileName(selected.name);
+  const removeFile = (key: string) => {
+    setFiles(current => current.filter(f => f.key !== key));
+    setRejectedFiles([]);
+  };
 
+  // Os arquivos são lidos na hora da escolha, para avisar antes de chamar a API.
+  // Escolher de novo ADICIONA à lista (as partes podem estar em pastas diferentes).
+  const onFilesChange = async (selected: File[]) => {
+    if (!selected.length) return;
+    const readId = ++fileReadId.current;
+    setRejectedFiles([]);
     setFileReading(true);
-    try {
-      const userIds = await readUserIds(selected);
-      if (readId !== fileReadId.current) return;
-      if (userIds === null) setFileError("noUserId");
-      else if (userIds.length === 0) setFileError("empty");
-      else if (userIds.length > MAX_FILE_USER_IDS) setFileError("tooMany");
-      else setFile({ name: selected.name, userIds });
-    } catch {
-      if (readId === fileReadId.current) setFileError("unreadable");
-    } finally {
-      if (readId === fileReadId.current) setFileReading(false);
+
+    const read = await Promise.all(
+      selected.map(async file => {
+        try {
+          return { file, report: await readUserIds(file) };
+        } catch {
+          return { file, report: undefined };
+        }
+      }),
+    );
+    if (readId !== fileReadId.current) return;
+
+    const accepted: UploadedFile[] = [];
+    const rejected: RejectedFile[] = [];
+    const keys = new Set(files.map(f => f.key));
+
+    for (const { file, report } of read) {
+      const key = fileKey(file);
+      const reject = (error: FileError) => rejected.push({ name: file.name, error });
+
+      if (report === undefined) reject("unreadable");
+      else if (report === null) reject("noUserId");
+      else if (report.rows === 0) reject("empty");
+      else if (report.userIds.length === 0) reject("noValidUsers");
+      else if (keys.has(key)) reject("duplicate");
+      else {
+        keys.add(key);
+        accepted.push({ key, name: file.name, rows: report.rows, userIds: report.userIds });
+      }
     }
+
+    setFiles(current => [...current, ...accepted]);
+    setRejectedFiles(rejected);
+    setFileReading(false);
   };
+
+  // Linhas lidas e usuários que vão para a API: válidos e sem repetidos, também entre os arquivos.
+  const fileRows = files.reduce((sum, f) => sum + f.rows, 0);
+  const fileUserIds = useMemo(() => [...new Set(files.flatMap(f => f.userIds))], [files]);
 
   const missing: string[] = [];
   if (showEvent && eventId === null) missing.push(t.form.missingFields.eventId);
   if (showEvent && !isoDate) missing.push(t.form.missingFields.date);
   if (showBrand && !brand) missing.push(t.form.missingFields.brand);
-  if (showFile && !file) missing.push(t.form.missingFields.file);
+  if (showFile && !files.length) missing.push(t.form.missingFields.file);
   if (!imageUrl || imageUrlInvalid) missing.push(t.form.missingFields.imageUrl);
   const canSubmit = missing.length === 0 && !loading && !fileReading;
 
@@ -202,14 +241,18 @@ export function AudienceForm() {
     let buildResult: (res: AudienceResponse) => Result;
 
     if (showFile) {
-      if (!file || !brand) return;
-      request = signal => postFileAudience({ notificationType: type, brand, userIds: file.userIds }, token, signal);
+      if (!files.length || !brand) return;
+      // Todas as partes viram uma lista só, já sem inválidos e sem repetidos (a API valida de novo).
+      const userIds = fileUserIds;
+      const rows = fileRows;
+      const fileNames = files.map(f => f.name);
+      request = signal => postFileAudience({ notificationType: type, brand, userIds }, token, signal);
       buildResult = res => ({
         contacts: res.data,
         excluded: res.excluded,
         // Sem data de evento: usa a data da geração.
         fileName: csvFileName({ type, brand, date: new Date() }),
-        summary: { type, brand, file: { name: file.name, rows: file.userIds.length } },
+        summary: { type, brand, files: { names: fileNames, rows, users: userIds.length } },
       });
     } else {
       if (eventId === null) return;
@@ -336,32 +379,62 @@ export function AudienceForm() {
         {showFile && (
           <div className="field">
             <label htmlFor="reportFile">{t.form.file}</label>
-            {/* Input nativo escondido: só o botão é clicável, e o nome do arquivo fica ao lado. */}
+            {/* Input nativo escondido: só o botão é clicável. Cada escolha adiciona arquivos à lista abaixo. */}
             <div className="file-picker">
               <input
                 id="reportFile"
                 type="file"
+                multiple
                 className="visually-hidden"
                 accept=".csv,.txt,text/csv,text/plain"
                 onChange={e => {
-                  onFileChange(e.target.files?.[0]);
+                  onFilesChange(Array.from(e.target.files ?? []));
                   // Limpa o valor para poder escolher o mesmo arquivo de novo.
                   e.target.value = "";
                 }}
-                disabled={loading}
-                aria-invalid={fileError !== null}
+                disabled={loading || fileReading}
+                aria-invalid={rejectedFiles.length > 0}
               />
               <label htmlFor="reportFile" className="file-button">
                 {t.form.chooseFile}
               </label>
-              <span className={fileName ? "file-name" : "file-name muted"}>{fileName ?? t.form.noFileChosen}</span>
+              {!files.length && <span className="file-name muted">{t.form.noFileChosen}</span>}
             </div>
+
+            {files.length > 0 && (
+              <ul className="file-list">
+                {files.map(f => (
+                  <li key={f.key}>
+                    <span className="file-name">{f.name}</span>
+                    <span className="muted">{t.form.fileCounts(fmt(f.rows), f.rows > 1, fmt(f.userIds.length), f.userIds.length > 1)}</span>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => removeFile(f.key)}
+                      disabled={loading || fileReading}
+                      aria-label={t.form.removeFileLabel(f.name)}
+                    >
+                      {t.form.removeFile}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {rejectedFiles.length > 0 && (
+              <div className="alert alert-error" role="alert">
+                {rejectedFiles.map((r, i) => (
+                  <p key={`${r.name}-${i}`}>{t.form.fileRejected(r.name, t.form.fileErrors[r.error])}</p>
+                ))}
+              </div>
+            )}
+
             {fileReading ? (
               <p className="hint">{t.form.fileReading}</p>
-            ) : fileError ? (
-              <p className="alert alert-error">{t.form.fileErrors[fileError]}</p>
-            ) : file ? (
-              <p className="hint">{t.form.fileLoaded(fmt(file.userIds.length), file.userIds.length > 1)}</p>
+            ) : files.length > 0 ? (
+              <p className="hint">
+                {t.form.filesLoaded(fmt(fileRows), files.length, fmt(fileUserIds.length), fileUserIds.length > 1)}
+              </p>
             ) : (
               <p className="hint">{t.form.fileHint}</p>
             )}

@@ -18,9 +18,6 @@ export const hasContactName = (type: NotificationType) => !usesFile(type);
 // A convocatoria leva no CSV a coluna buttonVar (telefone sem o "+"), usada pelo botão da mensagem.
 export const hasButtonVar = (type: NotificationType) => type === "convocatoria";
 
-// Limite de UserIds aceito pelo POST /audience.
-export const MAX_FILE_USER_IDS = 200_000;
-
 export const BRANDS = ["Fiat", "Jeep", "Ram", "Peugeot", "Citroën"] as const;
 export type Brand = (typeof BRANDS)[number];
 
