@@ -31,13 +31,14 @@ export function ResultPanel({ contacts, excluded, fileName, summary, imageUrl, i
   const current = reasons.find(([reason]) => reason === tab);
 
   // Montado na renderização para acompanhar a troca de idioma.
-  // Ordem fixa: tipo · marca · evento · data · províncias (cada um só se houver); no lanzamiento, arquivo e totais
+  // Ordem fixa: tipo · marca · evento · data · redirect · províncias (cada um só se houver); nos tipos por arquivo, arquivos e totais
   // no fim; no ganadores, linhas coladas e descartadas.
   const summaryText = [
     NOTIFICATION_TYPES.find(nt => nt.value === summary.type)?.label,
     summary.brand,
     summary.eventId !== undefined && t.result.summaryEvent(summary.eventId),
     summary.date,
+    summary.redirectHash && t.result.summaryRedirect(summary.redirectHash),
     summary.provinces && (summary.provinces.length ? summary.provinces.join(", ") : t.result.summaryAllProvinces),
     summary.files && summary.files.names.join(", "),
     summary.files &&

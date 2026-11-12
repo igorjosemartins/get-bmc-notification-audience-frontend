@@ -18,6 +18,9 @@ import {
   needsBrand,
   needsEvent,
   needsProvinces,
+  needsRedirectLink,
+  parseRedirectHash,
+  REDIRECT_LINK_EXAMPLE,
   usesFile,
   usesText,
   type Brand,
@@ -25,7 +28,7 @@ import {
 } from "../constants";
 import { useI18n } from "../i18n/I18nContext";
 import type { FileError, SummaryData } from "../i18n/messages";
-import { csvFileName, readUserIds } from "../lib/csv";
+import { csvFileName, readAudienceCsv, readUserIds } from "../lib/csv";
 import { parseGanadores } from "../lib/ganadores";
 import { ImagePreview } from "./ImagePreview";
 import { ProvincePicker } from "./ProvincePicker";
@@ -38,13 +41,17 @@ interface Result {
   summary: SummaryData;
 }
 
-// Relatório lido em memória: o nome (para a lista e o resumo), a chave que identifica o arquivo,
-// quantas linhas ele tinha e os UserIds válidos, sem repetidos (as linhas em si não ficam guardadas).
+// Arquivo lido em memória: o nome (para a lista e o resumo), a chave que identifica o arquivo,
+// quantas linhas ele tinha e o que vai para a API, já limpo e sem repetidos (as linhas em si não ficam guardadas):
+// no lanzamiento, os UserIds do relatório da Blip; no reenganche, os contatos da base da convocatoria.
 interface UploadedFile {
   key: string;
   name: string;
   rows: number;
+  /** Usuários válidos e sem repetidos do arquivo. */
+  users: number;
   userIds: string[];
+  contacts: Contact[];
 }
 
 // Arquivo recusado: aparece com o nome e o motivo, sem afetar os arquivos já aceitos.
@@ -87,7 +94,9 @@ export function AudienceForm() {
   const [brand, setBrand] = useState<Brand | "">("");
   const [provinces, setProvinces] = useState<string[]>([]);
   const [imageUrlInput, setImageUrlInput] = useState("");
-  // Um relatório da Blip pode vir dividido em várias partes: todas são juntadas num único envio.
+  // reenganche: link do redirect enviado na convocatoria (só o hash vai para a API).
+  const [redirectLinkInput, setRedirectLinkInput] = useState("");
+  // Um relatório da Blip (ou uma base da convocatoria) pode vir em várias partes: todas são juntadas num único envio.
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>([]);
   const [fileReading, setFileReading] = useState(false);
@@ -106,6 +115,9 @@ export function AudienceForm() {
   const showText = usesText(type);
   const showBrand = needsBrand(type);
   const showProvinces = needsProvinces(type);
+  const showRedirectLink = needsRedirectLink(type);
+  const redirectHash = parseRedirectHash(redirectLinkInput);
+  const redirectLinkInvalid = redirectLinkInput.trim() !== "" && redirectHash === null;
   const imageUrl = imageUrlInput.trim();
   const imageUrlInvalid = imageUrl !== "" && !isHttpUrl(imageUrl);
 
@@ -134,7 +146,7 @@ export function AudienceForm() {
   useEffect(() => {
     setResult(null);
     setError(null);
-  }, [type, eventIdInput, isoDate, brand, provinces, files, pastedText]);
+  }, [type, eventIdInput, isoDate, brand, provinces, redirectLinkInput, files, pastedText]);
 
   // Busca as datas do evento (com debounce). A data é obrigatória em todos os tipos.
   useEffect(() => {
@@ -195,10 +207,17 @@ export function AudienceForm() {
     setRejectedFiles([]);
     setFileReading(true);
 
+    // reenganche: CSV da convocatoria gerado aqui (contatos); lanzamiento: relatório da Blip (UserIds).
+    const readsAudience = type === "reenganche";
     const read = await Promise.all(
       selected.map(async file => {
         try {
-          return { file, report: await readUserIds(file) };
+          if (readsAudience) {
+            const csv = await readAudienceCsv(file);
+            return { file, report: csv && { rows: csv.rows, userIds: [], contacts: csv.contacts } };
+          }
+          const report = await readUserIds(file);
+          return { file, report: report && { rows: report.rows, userIds: report.userIds, contacts: [] } };
         } catch {
           return { file, report: undefined };
         }
@@ -213,15 +232,16 @@ export function AudienceForm() {
     for (const { file, report } of read) {
       const key = fileKey(file);
       const reject = (error: FileError) => rejected.push({ name: file.name, error });
+      const users = report ? report.userIds.length + report.contacts.length : 0;
 
       if (report === undefined) reject("unreadable");
-      else if (report === null) reject("noUserId");
+      else if (report === null) reject(readsAudience ? "noAudienceColumns" : "noUserId");
       else if (report.rows === 0) reject("empty");
-      else if (report.userIds.length === 0) reject("noValidUsers");
+      else if (users === 0) reject(readsAudience ? "noValidContacts" : "noValidUsers");
       else if (keys.has(key)) reject("duplicate");
       else {
         keys.add(key);
-        accepted.push({ key, name: file.name, rows: report.rows, userIds: report.userIds });
+        accepted.push({ key, name: file.name, users, ...report });
       }
     }
 
@@ -233,6 +253,15 @@ export function AudienceForm() {
   // Linhas lidas e usuários que vão para a API: válidos e sem repetidos, também entre os arquivos.
   const fileRows = files.reduce((sum, f) => sum + f.rows, 0);
   const fileUserIds = useMemo(() => [...new Set(files.flatMap(f => f.userIds))], [files]);
+  // reenganche: contatos de todas as partes, sem telefones repetidos (fica a primeira ocorrência).
+  const fileContacts = useMemo(() => {
+    const unique = new Map<string, Contact>();
+    for (const contact of files.flatMap(f => f.contacts)) {
+      if (!unique.has(contact.phone)) unique.set(contact.phone, contact);
+    }
+    return [...unique.values()];
+  }, [files]);
+  const fileUsers = type === "reenganche" ? fileContacts.length : fileUserIds.length;
 
   const pasted = useMemo(() => (showText ? parseGanadores(pastedText) : null), [showText, pastedText]);
 
@@ -240,6 +269,7 @@ export function AudienceForm() {
   if (showEvent && eventId === null) missing.push(t.form.missingFields.eventId);
   if (showEvent && !isoDate) missing.push(t.form.missingFields.date);
   if (showBrand && !brand) missing.push(t.form.missingFields.brand);
+  if (showRedirectLink && redirectHash === null) missing.push(t.form.missingFields.redirectLink);
   if (showFile && !files.length) missing.push(t.form.missingFields.file);
   if (showText && !pasted?.contacts.length) missing.push(t.form.missingFields.text);
   if (!imageUrl || imageUrlInvalid) missing.push(t.form.missingFields.imageUrl);
@@ -264,8 +294,31 @@ export function AudienceForm() {
 
     let request: (signal: AbortSignal) => Promise<AudienceResponse>;
     let buildResult: (res: AudienceResponse) => Result;
+    const selectedDate = dates?.find(d => d.isoDate === isoDate);
+    const dateLabel = selectedDate && `${selectedDate.formattedDate} ${timeFormat.format(new Date(selectedDate.isoDate))}`;
 
-    if (showFile) {
+    if (type === "reenganche") {
+      if (eventId === null || !redirectHash || !files.length) return;
+      // Base da convocatoria (todas as partes, sem telefones repetidos) + evento, data e hash do redirect.
+      const contacts = fileContacts;
+      const rows = fileRows;
+      const fileNames = files.map(f => f.name);
+      const hashId = redirectHash;
+      request = signal =>
+        postFileAudience({ notificationType: type, eventId, isoDate, hashId, contacts }, token, signal);
+      buildResult = res => ({
+        contacts: res.data,
+        excluded: res.excluded,
+        fileName: csvFileName({ type, date: new Date(isoDate) }),
+        summary: {
+          type,
+          eventId,
+          date: dateLabel,
+          redirectHash: hashId,
+          files: { names: fileNames, rows, users: contacts.length },
+        },
+      });
+    } else if (showFile) {
       if (!files.length || !brand) return;
       // Todas as partes viram uma lista só, já sem inválidos e sem repetidos (a API valida de novo).
       const userIds = fileUserIds;
@@ -288,7 +341,6 @@ export function AudienceForm() {
         brand: showBrand && brand ? brand : undefined,
         provinces: showProvinces && provinces.length ? provinces : undefined,
       };
-      const selectedDate = dates?.find(d => d.isoDate === isoDate);
       request = signal => fetchAudience(query, token, signal);
       buildResult = res => ({
         contacts: res.data,
@@ -297,7 +349,7 @@ export function AudienceForm() {
         summary: {
           type,
           eventId,
-          date: selectedDate && `${selectedDate.formattedDate} ${timeFormat.format(new Date(selectedDate.isoDate))}`,
+          date: dateLabel,
           brand: query.brand,
           provinces: showProvinces ? provinces : undefined,
         },
@@ -401,9 +453,31 @@ export function AudienceForm() {
 
         {showProvinces && <ProvincePicker value={provinces} onChange={setProvinces} disabled={loading} />}
 
+        {showRedirectLink && (
+          <div className="field">
+            <label htmlFor="redirectLink">{t.form.redirectLink}</label>
+            <input
+              id="redirectLink"
+              type="text"
+              inputMode="url"
+              placeholder={REDIRECT_LINK_EXAMPLE}
+              value={redirectLinkInput}
+              onChange={e => setRedirectLinkInput(e.target.value)}
+              disabled={loading}
+              autoComplete="off"
+              aria-invalid={redirectLinkInvalid}
+            />
+            {redirectLinkInvalid ? (
+              <p className="alert alert-error">{t.form.redirectLinkInvalid(REDIRECT_LINK_EXAMPLE)}</p>
+            ) : (
+              <p className="hint">{t.form.redirectLinkHint}</p>
+            )}
+          </div>
+        )}
+
         {showFile && (
           <div className="field">
-            <label htmlFor="reportFile">{t.form.file}</label>
+            <label htmlFor="reportFile">{type === "reenganche" ? t.form.audienceFile : t.form.file}</label>
             {/* Input nativo escondido: só o botão é clicável. Cada escolha adiciona arquivos à lista abaixo. */}
             <div className="file-picker">
               <input
@@ -431,7 +505,7 @@ export function AudienceForm() {
                 {files.map(f => (
                   <li key={f.key}>
                     <span className="file-name">{f.name}</span>
-                    <span className="muted">{t.form.fileCounts(fmt(f.rows), f.rows > 1, fmt(f.userIds.length), f.userIds.length > 1)}</span>
+                    <span className="muted">{t.form.fileCounts(fmt(f.rows), f.rows > 1, fmt(f.users), f.users > 1)}</span>
                     <button
                       type="button"
                       className="link"
@@ -458,10 +532,10 @@ export function AudienceForm() {
               <p className="hint">{t.form.fileReading}</p>
             ) : files.length > 0 ? (
               <p className="hint">
-                {t.form.filesLoaded(fmt(fileRows), files.length, fmt(fileUserIds.length), fileUserIds.length > 1)}
+                {t.form.filesLoaded(fmt(fileRows), files.length, fmt(fileUsers), fileUsers > 1)}
               </p>
             ) : (
-              <p className="hint">{t.form.fileHint}</p>
+              <p className="hint">{type === "reenganche" ? t.form.audienceFileHint : t.form.fileHint}</p>
             )}
           </div>
         )}

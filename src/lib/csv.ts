@@ -4,6 +4,7 @@ import { CSV_HEADERS, DISPLAY_TIME_ZONE, hasButtonVar, hasContactName, type Noti
 
 // Colunas por tipo: phone, urllink (o link de imagem, repetido em todas as linhas),
 // buttonVar (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento, que não tem nome).
+// O reenganche sai como a confirmacion: phone, urllink e 1.
 export function buildCsv(contacts: Contact[], imageUrl: string, type: NotificationType) {
   const withButtonVar = hasButtonVar(type);
   const withName = hasContactName(type);
@@ -84,4 +85,37 @@ export async function readUserIds(file: File): Promise<ReportUserIds | null> {
     if (WHATSAPP_USER_ID.test(userId)) userIds.add(userId);
   }
   return { rows: data.length, userIds: [...userIds] };
+}
+
+// Telefone da base gerada aqui ("+549…"); a API normaliza de novo.
+const AUDIENCE_PHONE = /^\+?\d{8,15}$/;
+
+export interface AudienceCsv {
+  /** Linhas de dados do arquivo. */
+  rows: number;
+  /** Contatos com telefone válido, sem repetidos (fica a primeira ocorrência). */
+  contacts: Contact[];
+}
+
+// Lê de volta o CSV que esta aplicação gera (separado por vírgula), usando só as colunas phone e 1 (nome).
+// Usado no reenganche, com a base da convocatoria. O arquivo fica só em memória.
+// `null` = o cabeçalho não tem as colunas phone e 1.
+export async function readAudienceCsv(file: File): Promise<AudienceCsv | null> {
+  const text = await file.text();
+  const { data, meta } = Papa.parse<Record<string, string>>(text, {
+    header: true,
+    delimiter: ",",
+    skipEmptyLines: true,
+    transformHeader: h => h.replace(/^\uFEFF/, "").trim(),
+  });
+  if (!meta.fields?.includes(CSV_HEADERS.phone) || !meta.fields.includes(CSV_HEADERS.name)) return null;
+
+  const contacts = new Map<string, Contact>();
+  for (const row of data) {
+    const phone = (row[CSV_HEADERS.phone] ?? "").trim();
+    if (AUDIENCE_PHONE.test(phone) && !contacts.has(phone)) {
+      contacts.set(phone, { name: (row[CSV_HEADERS.name] ?? "").trim(), phone });
+    }
+  }
+  return { rows: data.length, contacts: [...contacts.values()] };
 }

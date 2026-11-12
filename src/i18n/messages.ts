@@ -12,19 +12,28 @@ export const LOCALES: { value: Locale; label: string; name: string; intl: string
 
 export type AuthNotice = "sessionExpired" | "forbidden" | "missingClientId" | "gisFailed";
 
-export type FileError = "noUserId" | "empty" | "noValidUsers" | "unreadable" | "duplicate";
+export type FileError =
+  | "noUserId"
+  | "noAudienceColumns"
+  | "empty"
+  | "noValidUsers"
+  | "noValidContacts"
+  | "unreadable"
+  | "duplicate";
 
 // Motivos de exclusão conhecidos; outros que a API devolver aparecem com o nome da chave.
-export type ExclusionReason = "optOut" | "subscribed";
+export type ExclusionReason = "optOut" | "subscribed" | "notInBase";
 
 export interface SummaryData {
   type: NotificationType;
-  /** Ausente nos tipos por arquivo (lanzamiento). */
+  /** Ausente no lanzamiento e no ganadores. */
   eventId?: number;
   date?: string;
   brand?: string;
   /** undefined: tipo sem filtro de província; []: todas. */
   provinces?: string[];
+  /** reenganche: hash do link do redirect. */
+  redirectHash?: string;
   /** Tipos por arquivo: nomes dos arquivos, total de linhas lidas e usuários enviados (válidos e sem repetidos). */
   files?: { names: string[]; rows: number; users: number };
   /** Tipos por texto colado (ganadores): linhas de dados e quantas foram descartadas. */
@@ -77,7 +86,7 @@ const pt = {
     unauthorized: "Sua sessão expirou. Entre novamente.",
     forbidden: "Acesso restrito a contas da empresa.",
     server: "Falha ao buscar os dados na Stellantis ou na base de opt-outs. Tente de novo em instantes.",
-    tooLarge: "O arquivo é grande demais para a API (limite de 10 MB). Divida o relatório em partes menores.",
+    tooLarge: "O arquivo é grande demais para a API (limite de 20 MB). Divida-o em partes menores.",
   } satisfies Record<ApiErrorKind, string>,
   invalidDetail: (detail: string) => `Parâmetros inválidos: ${detail}`,
   unexpectedError: "Erro inesperado. Tente de novo.",
@@ -90,6 +99,7 @@ const pt = {
       convocatoria: "Membros do clube da marca, menos opt-outs e menos quem já está inscrito no evento na data escolhida.",
       lanzamiento: "Telefones do relatório da Blip enviado, menos duplicados, inválidos e opt-outs da marca.",
       ganadores: "Base enviada pelo cliente (Nombre | Apellido | Teléfono), formatada como a de confirmação. Sem excluir opt-outs.",
+      reenganche: "Contatos da base da convocatoria que clicaram no link do redirect, menos quem já está inscrito no evento na data escolhida.",
     } satisfies Record<NotificationType, string>,
     eventId: "ID do evento",
     eventIdPlaceholder: "Ex.: 1234",
@@ -104,10 +114,15 @@ const pt = {
     imageUrl: "Link de imagem",
     imageUrlInvalid: "Informe uma URL completa, começando com http:// ou https://.",
     imageUrlHint: "Entra no CSV na coluna “urllink”, repetido para todos os contatos.",
+    redirectLink: "Link do redirect da NA de Convocatoria",
+    redirectLinkHint: "O link enviado na NA de convocatoria. Os cliques nele dizem quem se interessou pelo evento.",
+    redirectLinkInvalid: (example: string) => `Informe o link completo do redirect, no formato ${example}.`,
     file: "Relatórios da Blip (CSV)",
     chooseFile: "Adicionar arquivos",
     noFileChosen: "Nenhum arquivo adicionado",
     fileHint: "CSV exportado do gerenciador de relatórios da Blip, separado por “|”, com a coluna UserId. Se o relatório veio dividido em partes, adicione todas. Só os usuários de WhatsApp válidos, sem repetidos, são enviados. Os arquivos são lidos só no navegador.",
+    audienceFile: "Base da NA de Convocatoria (CSV)",
+    audienceFileHint: "O CSV baixado aqui na convocatoria desse evento, com as colunas “phone” e “1” (nome). Se a convocatoria foi gerada em partes, adicione todas. Os arquivos são lidos só no navegador.",
     fileReading: "Lendo os arquivos…",
     fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
       `${rows} linha${rowsPlural ? "s" : ""} · ${users} usuário${usersPlural ? "s" : ""}`,
@@ -118,8 +133,10 @@ const pt = {
     fileRejected: (name: string, reason: string) => `“${name}” não foi adicionado: ${reason}`,
     fileErrors: {
       noUserId: "não tem a coluna “UserId”. Confira se é o relatório da Blip, separado por “|”.",
+      noAudienceColumns: "não tem as colunas “phone” e “1”. Confira se é o CSV baixado aqui na convocatoria.",
       empty: "não tem nenhuma linha de dados.",
       noValidUsers: "nenhuma linha tem um UserId de WhatsApp válido (<número>@wa.gw.msging.net).",
+      noValidContacts: "nenhuma linha tem um telefone válido.",
       unreadable: "não foi possível ler o arquivo.",
       duplicate: "esse arquivo já está na lista.",
     } satisfies Record<FileError, string>,
@@ -141,7 +158,15 @@ const pt = {
     generate: "Gerar base",
     generating: "Gerando base…",
     missing: (fields: string) => `Falta: ${fields}.`,
-    missingFields: { eventId: "ID do evento", date: "data", brand: "marca", file: "arquivo", text: "base dos ganadores", imageUrl: "link de imagem" },
+    missingFields: {
+      eventId: "ID do evento",
+      date: "data",
+      brand: "marca",
+      redirectLink: "link do redirect",
+      file: "arquivo",
+      text: "base dos ganadores",
+      imageUrl: "link de imagem",
+    },
     convocatoriaSlow: "A convocatoria baixa todos os membros do clube e pode levar alguns segundos.",
     lanzamientoSlow: "O relatório é grande e a verificação dos opt-outs pode levar alguns segundos.",
   },
@@ -180,6 +205,7 @@ const pt = {
     showMore: (n: string) => `Mostrar mais ${n}`,
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
+    summaryRedirect: (hash: string) => `Redirect ${hash}`,
     summaryAllProvinces: "todas as províncias",
     summaryTextLines: (lines: string, discarded: string, discardedPlural: boolean) =>
       `${lines} linhas coladas, ${discarded} descartada${discardedPlural ? "s" : ""}`,
@@ -192,10 +218,13 @@ const pt = {
     excludedReasons: {
       optOut: "Opt-out",
       subscribed: "Já inscritos",
+      notInBase: "Fora da base",
     } satisfies Record<ExclusionReason, string>,
     excludedHints: {
       optOut: "Pediram opt-out da marca. Não vão no CSV.",
-      subscribed: "Membros do clube já inscritos no evento na data escolhida. Não vão no CSV.",
+      subscribed: "Já inscritos no evento na data escolhida. Não vão no CSV.",
+      notInBase:
+        "Clicaram no link do redirect, mas não estão na base da convocatoria enviada (ex.: receberam o link encaminhado, fora da NA). Só o telefone, sem nome. Não vão no CSV.",
     } satisfies Record<ExclusionReason, string>,
   },
 };
@@ -248,7 +277,7 @@ const es: Messages = {
     unauthorized: "Tu sesión expiró. Ingresá de nuevo.",
     forbidden: "Acceso restringido a cuentas de la empresa.",
     server: "Falló la consulta a Stellantis o a la base de opt-outs. Intentá de nuevo en unos instantes.",
-    tooLarge: "El archivo es demasiado grande para la API (límite de 10 MB). Dividí el reporte en partes más chicas.",
+    tooLarge: "El archivo es demasiado grande para la API (límite de 20 MB). Dividilo en partes más chicas.",
   },
   invalidDetail: (detail: string) => `Parámetros inválidos: ${detail}`,
   unexpectedError: "Error inesperado. Intentá de nuevo.",
@@ -261,6 +290,7 @@ const es: Messages = {
       convocatoria: "Miembros del club de la marca, menos los opt-outs y menos quienes ya están inscriptos en el evento en la fecha elegida.",
       lanzamiento: "Teléfonos del reporte de Blip subido, menos duplicados, inválidos y opt-outs de la marca.",
       ganadores: "Base enviada por el cliente (Nombre | Apellido | Teléfono), con el formato de la de confirmación. Sin quitar opt-outs.",
+      reenganche: "Contactos de la base de la convocatoria que hicieron clic en el link del redirect, menos quienes ya están inscriptos en el evento en la fecha elegida.",
     },
     eventId: "ID del evento",
     eventIdPlaceholder: "Ej.: 1234",
@@ -275,10 +305,15 @@ const es: Messages = {
     imageUrl: "Link de imagen",
     imageUrlInvalid: "Ingresá una URL completa, que empiece con http:// o https://.",
     imageUrlHint: "Va en el CSV en la columna “urllink”, repetido para todos los contactos.",
+    redirectLink: "Link del redirect de la NA de Convocatoria",
+    redirectLinkHint: "El link enviado en la NA de convocatoria. Los clics en él muestran quién se interesó en el evento.",
+    redirectLinkInvalid: (example: string) => `Ingresá el link completo del redirect, con el formato ${example}.`,
     file: "Reportes de Blip (CSV)",
     chooseFile: "Agregar archivos",
     noFileChosen: "Ningún archivo agregado",
     fileHint: "CSV exportado del gestor de reportes de Blip, separado por “|”, con la columna UserId. Si el reporte vino dividido en partes, agregalas todas. Solo se envían los usuarios de WhatsApp válidos, sin repetidos. Los archivos se leen solo en el navegador.",
+    audienceFile: "Base de la NA de Convocatoria (CSV)",
+    audienceFileHint: "El CSV descargado acá en la convocatoria de ese evento, con las columnas “phone” y “1” (nombre). Si la convocatoria se generó en partes, agregalas todas. Los archivos se leen solo en el navegador.",
     fileReading: "Leyendo los archivos…",
     fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
       `${rows} fila${rowsPlural ? "s" : ""} · ${users} usuario${usersPlural ? "s" : ""}`,
@@ -289,8 +324,10 @@ const es: Messages = {
     fileRejected: (name: string, reason: string) => `“${name}” no se agregó: ${reason}`,
     fileErrors: {
       noUserId: "no tiene la columna “UserId”. Verificá que sea el reporte de Blip, separado por “|”.",
+      noAudienceColumns: "no tiene las columnas “phone” y “1”. Verificá que sea el CSV descargado acá en la convocatoria.",
       empty: "no tiene ninguna fila de datos.",
       noValidUsers: "ninguna fila tiene un UserId de WhatsApp válido (<número>@wa.gw.msging.net).",
+      noValidContacts: "ninguna fila tiene un teléfono válido.",
       unreadable: "no se pudo leer el archivo.",
       duplicate: "ese archivo ya está en la lista.",
     },
@@ -312,7 +349,15 @@ const es: Messages = {
     generate: "Generar base",
     generating: "Generando base…",
     missing: (fields: string) => `Falta: ${fields}.`,
-    missingFields: { eventId: "ID del evento", date: "fecha", brand: "marca", file: "archivo", text: "base de ganadores", imageUrl: "link de imagen" },
+    missingFields: {
+      eventId: "ID del evento",
+      date: "fecha",
+      brand: "marca",
+      redirectLink: "link del redirect",
+      file: "archivo",
+      text: "base de ganadores",
+      imageUrl: "link de imagen",
+    },
     convocatoriaSlow: "La convocatoria descarga todos los miembros del club y puede tardar algunos segundos.",
     lanzamientoSlow: "El reporte es grande y la verificación de los opt-outs puede tardar algunos segundos.",
   },
@@ -351,6 +396,7 @@ const es: Messages = {
     showMore: (n: string) => `Mostrar ${n} más`,
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
+    summaryRedirect: (hash: string) => `Redirect ${hash}`,
     summaryAllProvinces: "todas las provincias",
     summaryTextLines: (lines: string, discarded: string, discardedPlural: boolean) =>
       `${lines} líneas pegadas, ${discarded} descartada${discardedPlural ? "s" : ""}`,
@@ -363,10 +409,13 @@ const es: Messages = {
     excludedReasons: {
       optOut: "Opt-out",
       subscribed: "Ya inscriptos",
+      notInBase: "Fuera de la base",
     },
     excludedHints: {
       optOut: "Pidieron opt-out de la marca. No van en el CSV.",
-      subscribed: "Miembros del club ya inscriptos en el evento en la fecha elegida. No van en el CSV.",
+      subscribed: "Ya inscriptos en el evento en la fecha elegida. No van en el CSV.",
+      notInBase:
+        "Hicieron clic en el link del redirect, pero no están en la base de la convocatoria subida (ej.: recibieron el link reenviado, fuera de la NA). Solo el teléfono, sin nombre. No van en el CSV.",
     },
   },
 };
@@ -417,7 +466,7 @@ const en: Messages = {
     unauthorized: "Your session has expired. Please sign in again.",
     forbidden: "Access is restricted to company accounts.",
     server: "Failed to fetch data from Stellantis or the opt-out database. Please try again shortly.",
-    tooLarge: "The file is too large for the API (10 MB limit). Split the report into smaller parts.",
+    tooLarge: "The file is too large for the API (20 MB limit). Split it into smaller parts.",
   },
   invalidDetail: (detail: string) => detail,
   unexpectedError: "Unexpected error. Please try again.",
@@ -430,6 +479,7 @@ const en: Messages = {
       convocatoria: "The brand's club members, minus opt-outs and minus anyone already registered for the event on the selected date.",
       lanzamiento: "Phone numbers from the uploaded Blip report, minus duplicates, invalid entries and the brand's opt-outs.",
       ganadores: "List sent by the client (Nombre | Apellido | Teléfono), formatted like the confirmation one. Opt-outs are not removed.",
+      reenganche: "Contacts from the convocatoria list who clicked the redirect link, minus anyone already registered for the event on the selected date.",
     },
     eventId: "Event ID",
     eventIdPlaceholder: "E.g. 1234",
@@ -444,10 +494,15 @@ const en: Messages = {
     imageUrl: "Image link",
     imageUrlInvalid: "Enter a full URL starting with http:// or https://.",
     imageUrlHint: "Goes into the CSV in the “urllink” column, repeated for every contact.",
+    redirectLink: "Redirect link from the Convocatoria notification",
+    redirectLinkHint: "The link sent in the convocatoria notification. Its clicks show who was interested in the event.",
+    redirectLinkInvalid: (example: string) => `Enter the full redirect link, in the format ${example}.`,
     file: "Blip reports (CSV)",
     chooseFile: "Add files",
     noFileChosen: "No files added",
     fileHint: "CSV exported from Blip's report manager, separated by “|”, with the UserId column. If the report came split into parts, add them all. Only valid WhatsApp users, without repeats, are sent. The files are only read in the browser.",
+    audienceFile: "Convocatoria notification list (CSV)",
+    audienceFileHint: "The CSV downloaded here for this event's convocatoria, with the “phone” and “1” (name) columns. If the convocatoria was generated in parts, add them all. The files are only read in the browser.",
     fileReading: "Reading the files…",
     fileCounts: (rows: string, rowsPlural: boolean, users: string, usersPlural: boolean) =>
       `${rows} row${rowsPlural ? "s" : ""} · ${users} user${usersPlural ? "s" : ""}`,
@@ -458,8 +513,10 @@ const en: Messages = {
     fileRejected: (name: string, reason: string) => `“${name}” was not added: ${reason}`,
     fileErrors: {
       noUserId: "it has no “UserId” column. Check that it is the Blip report, separated by “|”.",
+      noAudienceColumns: "it has no “phone” and “1” columns. Check that it is the CSV downloaded here for the convocatoria.",
       empty: "it has no data rows.",
       noValidUsers: "no row has a valid WhatsApp UserId (<number>@wa.gw.msging.net).",
+      noValidContacts: "no row has a valid phone number.",
       unreadable: "the file could not be read.",
       duplicate: "this file is already in the list.",
     },
@@ -480,7 +537,15 @@ const en: Messages = {
     generate: "Generate list",
     generating: "Generating list…",
     missing: (fields: string) => `Missing: ${fields}.`,
-    missingFields: { eventId: "event ID", date: "date", brand: "brand", file: "file", text: "winners list", imageUrl: "image link" },
+    missingFields: {
+      eventId: "event ID",
+      date: "date",
+      brand: "brand",
+      redirectLink: "redirect link",
+      file: "file",
+      text: "winners list",
+      imageUrl: "image link",
+    },
     convocatoriaSlow: "Convocatoria downloads every club member and may take a few seconds.",
     lanzamientoSlow: "The report is large and checking opt-outs may take a few seconds.",
   },
@@ -519,6 +584,7 @@ const en: Messages = {
     showMore: (n: string) => `Show ${n} more`,
     showLess: "Show less",
     summaryEvent: (id: number) => `Event ${id}`,
+    summaryRedirect: (hash: string) => `Redirect ${hash}`,
     summaryAllProvinces: "all provinces",
     summaryTextLines: (lines: string, discarded: string, _discardedPlural: boolean) =>
       `${lines} pasted lines, ${discarded} discarded`,
@@ -531,10 +597,13 @@ const en: Messages = {
     excludedReasons: {
       optOut: "Opt-out",
       subscribed: "Already registered",
+      notInBase: "Not in the list",
     },
     excludedHints: {
       optOut: "Opted out of the brand. Not included in the CSV.",
-      subscribed: "Club members already registered for the event on the selected date. Not included in the CSV.",
+      subscribed: "Already registered for the event on the selected date. Not included in the CSV.",
+      notInBase:
+        "Clicked the redirect link, but are not in the uploaded convocatoria list (e.g. got the link forwarded, outside the notification). Phone only, no name. Not included in the CSV.",
     },
   },
 };

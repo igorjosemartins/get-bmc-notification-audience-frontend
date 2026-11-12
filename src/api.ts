@@ -46,11 +46,11 @@ export interface AudienceQuery {
   provinces?: string[];
 }
 
-export interface FileAudienceBody {
-  notificationType: NotificationType;
-  brand: Brand;
-  userIds: string[];
-}
+// lanzamiento: UserIds do relatório da Blip. reenganche: base da convocatoria (nome e telefone),
+// o evento, a data e o hash do link do redirect.
+export type FileAudienceBody =
+  | { notificationType: NotificationType; brand: Brand; userIds: string[] }
+  | { notificationType: NotificationType; eventId: number; isoDate: string; hashId: string; contacts: Contact[] };
 
 async function request<T>(path: string, init: RequestInit, token: string | null) {
   const headers = new Headers(init.headers);
@@ -146,7 +146,7 @@ export function fetchAudience(query: AudienceQuery, token: string | null, signal
   return request<AudienceResponse>(`/audience?${params}`, { signal }, token);
 }
 
-// Tipos cuja base vem de arquivo: envia só os UserIds brutos, a API trata o resto.
+// Tipos cuja base vem de arquivo: envia a base já limpa no front, a API valida de novo e trata o resto.
 export function postFileAudience(body: FileAudienceBody, token: string | null, signal?: AbortSignal) {
   return request<AudienceResponse>(
     "/audience",
