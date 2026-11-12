@@ -1,5 +1,6 @@
 import type { ApiErrorKind, LoginErrorKind } from "../api";
 import type { NotificationType } from "../constants";
+import type { GanadoresLineError } from "../lib/ganadores";
 
 export type Locale = "pt" | "es" | "en";
 
@@ -26,6 +27,8 @@ export interface SummaryData {
   provinces?: string[];
   /** Tipos por arquivo: nomes dos arquivos, total de linhas lidas e usuários enviados (válidos e sem repetidos). */
   files?: { names: string[]; rows: number; users: number };
+  /** Tipos por texto colado (ganadores): linhas de dados e quantas foram descartadas. */
+  text?: { lines: number; discarded: number };
 }
 
 const pt = {
@@ -86,6 +89,7 @@ const pt = {
       beneficio: "Inscritos no evento na data escolhida, menos opt-outs da marca.",
       convocatoria: "Membros do clube da marca, menos opt-outs e menos quem já está inscrito no evento na data escolhida.",
       lanzamiento: "Telefones do relatório da Blip enviado, menos duplicados, inválidos e opt-outs da marca.",
+      ganadores: "Base enviada pelo cliente (Nombre | Apellido | Teléfono), formatada como a de confirmação. Sem excluir opt-outs.",
     } satisfies Record<NotificationType, string>,
     eventId: "ID do evento",
     eventIdPlaceholder: "Ex.: 1234",
@@ -119,10 +123,25 @@ const pt = {
       unreadable: "não foi possível ler o arquivo.",
       duplicate: "esse arquivo já está na lista.",
     } satisfies Record<FileError, string>,
+    ganadoresText: "Base dos ganadores",
+    ganadoresPlaceholder: "Nombre | Apellido | Teléfono\nIgor | Martins | 1111112222",
+    ganadoresHint:
+      "Cole a base enviada pelo cliente: uma pessoa por linha, no formato “Nombre | Apellido | Teléfono”. O cabeçalho é opcional. O telefone pode vir sem +549 (ele é acrescentado). O texto é lido só no navegador.",
+    ganadoresParsed: (lines: string, linesPlural: boolean, contacts: string, contactsPlural: boolean) =>
+      `${lines} linha${linesPlural ? "s" : ""} → ${contacts} contato${contactsPlural ? "s" : ""} para o CSV.`,
+    ganadoresDiscarded: (n: string, plural: boolean) =>
+      `${n} linha${plural ? "s" : ""} descartada${plural ? "s" : ""}:`,
+    ganadoresLine: (line: number, reason: string) => `Linha ${line}: ${reason}`,
+    ganadoresMoreLines: (n: string) => `…e mais ${n}.`,
+    ganadoresErrors: {
+      columns: "não tem exatamente 3 colunas separadas por “|”.",
+      noPhone: "sem telefone.",
+      duplicate: "telefone repetido (fica só a primeira ocorrência).",
+    } satisfies Record<GanadoresLineError, string>,
     generate: "Gerar base",
     generating: "Gerando base…",
     missing: (fields: string) => `Falta: ${fields}.`,
-    missingFields: { eventId: "ID do evento", date: "data", brand: "marca", file: "arquivo", imageUrl: "link de imagem" },
+    missingFields: { eventId: "ID do evento", date: "data", brand: "marca", file: "arquivo", text: "base dos ganadores", imageUrl: "link de imagem" },
     convocatoriaSlow: "A convocatoria baixa todos os membros do clube e pode levar alguns segundos.",
     lanzamientoSlow: "O relatório é grande e a verificação dos opt-outs pode levar alguns segundos.",
   },
@@ -162,6 +181,8 @@ const pt = {
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
     summaryAllProvinces: "todas as províncias",
+    summaryTextLines: (lines: string, discarded: string, discardedPlural: boolean) =>
+      `${lines} linhas coladas, ${discarded} descartada${discardedPlural ? "s" : ""}`,
     summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
       `${rows} linhas ${multiple ? "nos arquivos" : "no arquivo"}, ${users} usuários únicos, ${base} na base`,
     tabsLabel: "Base e contatos removidos",
@@ -239,6 +260,7 @@ const es: Messages = {
       beneficio: "Inscriptos en el evento en la fecha elegida, menos los opt-outs de la marca.",
       convocatoria: "Miembros del club de la marca, menos los opt-outs y menos quienes ya están inscriptos en el evento en la fecha elegida.",
       lanzamiento: "Teléfonos del reporte de Blip subido, menos duplicados, inválidos y opt-outs de la marca.",
+      ganadores: "Base enviada por el cliente (Nombre | Apellido | Teléfono), con el formato de la de confirmación. Sin quitar opt-outs.",
     },
     eventId: "ID del evento",
     eventIdPlaceholder: "Ej.: 1234",
@@ -272,10 +294,25 @@ const es: Messages = {
       unreadable: "no se pudo leer el archivo.",
       duplicate: "ese archivo ya está en la lista.",
     },
+    ganadoresText: "Base de ganadores",
+    ganadoresPlaceholder: "Nombre | Apellido | Teléfono\nIgor | Martins | 1111112222",
+    ganadoresHint:
+      "Pegá la base enviada por el cliente: una persona por línea, con el formato “Nombre | Apellido | Teléfono”. El encabezado es opcional. El teléfono puede venir sin +549 (se agrega). El texto se lee solo en el navegador.",
+    ganadoresParsed: (lines: string, linesPlural: boolean, contacts: string, contactsPlural: boolean) =>
+      `${lines} línea${linesPlural ? "s" : ""} → ${contacts} contacto${contactsPlural ? "s" : ""} para el CSV.`,
+    ganadoresDiscarded: (n: string, plural: boolean) =>
+      `${n} línea${plural ? "s" : ""} descartada${plural ? "s" : ""}:`,
+    ganadoresLine: (line: number, reason: string) => `Línea ${line}: ${reason}`,
+    ganadoresMoreLines: (n: string) => `…y ${n} más.`,
+    ganadoresErrors: {
+      columns: "no tiene exactamente 3 columnas separadas por “|”.",
+      noPhone: "sin teléfono.",
+      duplicate: "teléfono repetido (queda solo la primera aparición).",
+    },
     generate: "Generar base",
     generating: "Generando base…",
     missing: (fields: string) => `Falta: ${fields}.`,
-    missingFields: { eventId: "ID del evento", date: "fecha", brand: "marca", file: "archivo", imageUrl: "link de imagen" },
+    missingFields: { eventId: "ID del evento", date: "fecha", brand: "marca", file: "archivo", text: "base de ganadores", imageUrl: "link de imagen" },
     convocatoriaSlow: "La convocatoria descarga todos los miembros del club y puede tardar algunos segundos.",
     lanzamientoSlow: "El reporte es grande y la verificación de los opt-outs puede tardar algunos segundos.",
   },
@@ -315,6 +352,8 @@ const es: Messages = {
     showLess: "Mostrar menos",
     summaryEvent: (id: number) => `Evento ${id}`,
     summaryAllProvinces: "todas las provincias",
+    summaryTextLines: (lines: string, discarded: string, discardedPlural: boolean) =>
+      `${lines} líneas pegadas, ${discarded} descartada${discardedPlural ? "s" : ""}`,
     summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
       `${rows} filas ${multiple ? "en los archivos" : "en el archivo"}, ${users} usuarios únicos, ${base} en la base`,
     tabsLabel: "Base y contactos quitados",
@@ -390,6 +429,7 @@ const en: Messages = {
       beneficio: "People registered for the event on the selected date, minus the brand's opt-outs.",
       convocatoria: "The brand's club members, minus opt-outs and minus anyone already registered for the event on the selected date.",
       lanzamiento: "Phone numbers from the uploaded Blip report, minus duplicates, invalid entries and the brand's opt-outs.",
+      ganadores: "List sent by the client (Nombre | Apellido | Teléfono), formatted like the confirmation one. Opt-outs are not removed.",
     },
     eventId: "Event ID",
     eventIdPlaceholder: "E.g. 1234",
@@ -423,10 +463,24 @@ const en: Messages = {
       unreadable: "the file could not be read.",
       duplicate: "this file is already in the list.",
     },
+    ganadoresText: "Winners list",
+    ganadoresPlaceholder: "Nombre | Apellido | Teléfono\nIgor | Martins | 1111112222",
+    ganadoresHint:
+      "Paste the list sent by the client: one person per line, as “Nombre | Apellido | Teléfono”. The header is optional. The phone may come without +549 (it is added). The text is only read in the browser.",
+    ganadoresParsed: (lines: string, linesPlural: boolean, contacts: string, contactsPlural: boolean) =>
+      `${lines} line${linesPlural ? "s" : ""} → ${contacts} contact${contactsPlural ? "s" : ""} for the CSV.`,
+    ganadoresDiscarded: (n: string, plural: boolean) => `${n} line${plural ? "s" : ""} discarded:`,
+    ganadoresLine: (line: number, reason: string) => `Line ${line}: ${reason}`,
+    ganadoresMoreLines: (n: string) => `…and ${n} more.`,
+    ganadoresErrors: {
+      columns: "does not have exactly 3 columns separated by “|”.",
+      noPhone: "no phone number.",
+      duplicate: "repeated phone number (only the first one is kept).",
+    },
     generate: "Generate list",
     generating: "Generating list…",
     missing: (fields: string) => `Missing: ${fields}.`,
-    missingFields: { eventId: "event ID", date: "date", brand: "brand", file: "file", imageUrl: "image link" },
+    missingFields: { eventId: "event ID", date: "date", brand: "brand", file: "file", text: "winners list", imageUrl: "image link" },
     convocatoriaSlow: "Convocatoria downloads every club member and may take a few seconds.",
     lanzamientoSlow: "The report is large and checking opt-outs may take a few seconds.",
   },
@@ -466,6 +520,8 @@ const en: Messages = {
     showLess: "Show less",
     summaryEvent: (id: number) => `Event ${id}`,
     summaryAllProvinces: "all provinces",
+    summaryTextLines: (lines: string, discarded: string, _discardedPlural: boolean) =>
+      `${lines} pasted lines, ${discarded} discarded`,
     summaryFileRows: (rows: string, users: string, base: string, multiple: boolean) =>
       `${rows} rows in the ${multiple ? "files" : "file"}, ${users} unique users, ${base} in the list`,
     tabsLabel: "List and removed contacts",

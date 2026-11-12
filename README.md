@@ -44,9 +44,14 @@ A origem do front (ex.: `http://localhost:5173`) precisa estar em `CORS_ORIGINS`
   - Não há limite de linhas no front: depois da limpeza, a lista fica muito abaixo do limite da API (200.000 usuários).
   - Antes de chamar a API, cada arquivo é conferido sozinho: sem a coluna `UserId`, vazio, sem nenhum UserId válido, ilegível ou já adicionado (mesmo nome, tamanho e data) é recusado com o nome dele na mensagem, sem afetar os outros.
   - A lista mostra, por arquivo, as linhas e os usuários válidos. Embaixo, o total: "N linhas em K arquivos → M usuários únicos para enviar". O resumo do resultado mostra os nomes dos arquivos e "N linhas nos arquivos, M usuários únicos, X na base".
+- **Ganadores:** tipo → colar a base enviada pelo cliente → link de imagem → gerar → baixar CSV. Sem evento, data, marca nem chamada à API: a base é formatada no navegador (`parseGanadores` em [src/lib/ganadores.ts](src/lib/ganadores.ts)) e não exclui opt-out.
+  - Formato: uma pessoa por linha, `Nombre | Apellido | Teléfono`. A linha de cabeçalho é opcional (reconhecida por não ter dígitos e citar "Nombre" e "Teléfono"); linhas em branco são ignoradas.
+  - Nome e telefone seguem as mesmas regras da API: nome = `Nombre Apellido` (só um se forem iguais) com a inicial de cada palavra maiúscula; telefone = só dígitos, sem `549`/`54`/`9` no começo, com `+549` na frente (ex.: `11 1111-2222` → `+5491111112222`). O tamanho não é validado, e um `0` ou `15` locais não são removidos.
+  - Linhas sem exatamente 3 colunas, sem telefone ou com telefone repetido são descartadas (fica a primeira ocorrência). A tela mostra "N linhas → M contatos para o CSV" e lista as descartadas com o número da linha e o motivo (até 20, depois "e mais N").
+  - CSV igual ao da `confirmacion` (`phone,urllink,1`), com nome `audiencia_ganadores_<data de geração>.csv`. O resumo mostra "N linhas coladas, K descartadas". Trocar de tipo apaga o texto colado.
 - **Rotas usadas:** `POST /auth/login`, `GET /audience-available-dates`, `GET /audience` e `POST /audience` ([src/api.ts](src/api.ts)). As rotas `/opt-out` da API ainda não são usadas; o opt-out chega pelo `excluded.optOut` do `/audience` (janela de 188 dias, ver [../backend/API.md](../backend/API.md)).
 - **Províncias:** a API compara o nome exato do cadastro da Stellantis (ignorando acentos, maiúsculas e espaços). A tela oferece as 24 províncias oficiais e aceita outros nomes digitados.
-- **CSV:** gerado no navegador em UTF-8 **sem BOM** (a plataforma de disparo recusa o arquivo com BOM; por isso o Excel mostra os acentos errado, mas o upload funciona) e nome `audiencia_<tipo>_<marca>_<data>.csv` (no `lanzamiento`, a data é a da geração). Colunas: `phone`, `urllink` (o "Link de imagem", obrigatório em todos os tipos; a mesma URL em todas as linhas) e `1` (nome). A `convocatoria` tem também `buttonVar` depois de `urllink`, com o telefone sem o `+` (ex.: `+5548991920998` → `5548991920998`). O `lanzamiento` não tem nome e sai só com `phone` e `urllink`. Os cabeçalhos ficam em `CSV_HEADERS` ([src/constants.ts](src/constants.ts)).
+- **CSV:** gerado no navegador em UTF-8 **sem BOM** (a plataforma de disparo recusa o arquivo com BOM; por isso o Excel mostra os acentos errado, mas o upload funciona) e nome `audiencia_<tipo>_<marca>_<data>.csv` (no `lanzamiento` e no `ganadores`, a data é a da geração; o `ganadores` não tem marca). Colunas: `phone`, `urllink` (o "Link de imagem", obrigatório em todos os tipos; a mesma URL em todas as linhas) e `1` (nome). A `convocatoria` tem também `buttonVar` depois de `urllink`, com o telefone sem o `+` (ex.: `+5548991920998` → `5548991920998`). O `lanzamiento` não tem nome e sai só com `phone` e `urllink`. Os cabeçalhos ficam em `CSV_HEADERS` ([src/constants.ts](src/constants.ts)).
 - **Contatos removidos:** quando a resposta traz `excluded` (todos os tipos menos `confirmacion`), o resultado ganha abas: "Base" e uma por motivo (`optOut` e `subscribed`; no `lanzamiento`, só `optOut`), com a contagem. As abas saem das chaves de `excluded`, então um motivo novo aparece sozinho (com o nome da chave até ganhar tradução em `excludedReasons`). Os removidos são só para consulta na tela: não entram no CSV e não têm download. No `lanzamiento`, inválidos e duplicados são descartados em silêncio pela API e não aparecem, então "linhas no arquivo" menos "na base" inclui esses descartes além dos opt-outs.
 - **Prévia:** mostra 10 contatos e cresce de 50 em 50 até 500, numa área com rolagem própria, em cada aba. O CSV sempre traz a base inteira.
 - **Marcas:** DS Automobiles está fora da lista até a chave da Blip ser ativada no backend (`BRANDS` em [src/constants.ts](src/constants.ts)).
@@ -60,7 +65,7 @@ A origem do front (ex.: `http://localhost:5173`) precisa estar em `CORS_ORIGINS`
 src/
   api.ts                    chamadas à API e tratamento de erros (inclusive o POST /auth/login)
   config.ts                 leitura das variáveis VITE_*
-  constants.ts              tipos de notificação, marcas, províncias, colunas do CSV
+  constants.ts              tipos de notificação (a ordem de NOTIFICATION_TYPES é a dos cards), marcas, províncias, colunas do CSV
   auth/AuthContext.tsx      login Google e com senha, expiração do token, logout
   components/AudienceForm.tsx
   components/ProvincePicker.tsx
@@ -68,4 +73,5 @@ src/
   components/ContactTable.tsx    tabela com a prévia paginada
   components/LoginScreen.tsx     formulário de e-mail e senha e botão do Google
   lib/csv.ts                geração e download do CSV, leitura do relatório do lanzamiento
+  lib/ganadores.ts          leitura e formatação da base colada do ganadores
 ```

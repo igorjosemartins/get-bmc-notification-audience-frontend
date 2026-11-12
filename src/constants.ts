@@ -1,8 +1,9 @@
-export type NotificationType = "confirmacion" | "beneficio" | "convocatoria" | "lanzamiento";
+export type NotificationType = "confirmacion" | "beneficio" | "convocatoria" | "lanzamiento" | "ganadores";
 
 // Os rótulos são os nomes do negócio (e da API) e não mudam com o idioma.
 export const NOTIFICATION_TYPES: { value: NotificationType; label: string }[] = [
   { value: "confirmacion", label: "Confirmación" },
+  { value: "ganadores", label: "Ganadores" },
   { value: "beneficio", label: "Beneficio" },
   { value: "convocatoria", label: "Convocatoria" },
   { value: "lanzamiento", label: "Lanzamiento" },
@@ -10,8 +11,11 @@ export const NOTIFICATION_TYPES: { value: NotificationType; label: string }[] = 
 
 // Tipos cuja base vem de um arquivo do usuário (POST /audience), sem evento nem data.
 export const usesFile = (type: NotificationType) => type === "lanzamiento";
-export const needsEvent = (type: NotificationType) => !usesFile(type);
-export const needsBrand = (type: NotificationType) => type !== "confirmacion";
+// Tipos cuja base o usuário cola como texto e o front formata sozinho, sem chamar a API
+// (o ganadores não exclui opt-out e não depende de evento, data nem marca).
+export const usesText = (type: NotificationType) => type === "ganadores";
+export const needsEvent = (type: NotificationType) => !usesFile(type) && !usesText(type);
+export const needsBrand = (type: NotificationType) => type !== "confirmacion" && !usesText(type);
 export const needsProvinces = (type: NotificationType) => type === "convocatoria";
 // Nos tipos por arquivo a API devolve só o telefone, e o CSV sai sem a coluna de nome.
 export const hasContactName = (type: NotificationType) => !usesFile(type);

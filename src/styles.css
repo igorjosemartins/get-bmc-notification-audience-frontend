@@ -231,7 +231,8 @@ h2 {
 input[type="text"],
 input[type="email"],
 input[type="password"],
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
   background: var(--surface);
@@ -330,13 +331,26 @@ select option {
 .alert p {
   margin: 0;
 }
+/* Base colada do ganadores: monoespaçada, para as colunas separadas por "|" ficarem legíveis. */
+textarea.paste-area {
+  min-height: 10rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .alert p + p {
   margin-top: 0.35rem;
 }
 input[type="text"]:focus,
 input[type="email"]:focus,
 input[type="password"]:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: 2px solid var(--primary);
   outline-offset: -1px;
 }

@@ -31,7 +31,8 @@ export function ResultPanel({ contacts, excluded, fileName, summary, imageUrl, i
   const current = reasons.find(([reason]) => reason === tab);
 
   // Montado na renderização para acompanhar a troca de idioma.
-  // Ordem fixa: tipo · marca · evento · data · províncias (cada um só se houver); no lanzamiento, arquivo e totais no fim.
+  // Ordem fixa: tipo · marca · evento · data · províncias (cada um só se houver); no lanzamiento, arquivo e totais
+  // no fim; no ganadores, linhas coladas e descartadas.
   const summaryText = [
     NOTIFICATION_TYPES.find(nt => nt.value === summary.type)?.label,
     summary.brand,
@@ -46,6 +47,7 @@ export function ResultPanel({ contacts, excluded, fileName, summary, imageUrl, i
         fmt(contacts.length),
         summary.files.names.length > 1,
       ),
+    summary.text && t.result.summaryTextLines(fmt(summary.text.lines), fmt(summary.text.discarded), summary.text.discarded !== 1),
   ]
     .filter(Boolean)
     .join(" · ");

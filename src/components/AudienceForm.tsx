@@ -19,12 +19,14 @@ import {
   needsEvent,
   needsProvinces,
   usesFile,
+  usesText,
   type Brand,
   type NotificationType,
 } from "../constants";
 import { useI18n } from "../i18n/I18nContext";
 import type { FileError, SummaryData } from "../i18n/messages";
 import { csvFileName, readUserIds } from "../lib/csv";
+import { parseGanadores } from "../lib/ganadores";
 import { ImagePreview } from "./ImagePreview";
 import { ProvincePicker } from "./ProvincePicker";
 import { ResultPanel } from "./ResultPanel";
@@ -53,6 +55,9 @@ interface RejectedFile {
 
 // Mesmo nome, tamanho e data de modificação = o mesmo arquivo escolhido de novo.
 const fileKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
+
+// Quantas linhas descartadas da base colada aparecem na lista (o resto vira "e mais N").
+const MAX_DISCARDED_SHOWN = 20;
 
 const parseEventId = (value: string) => (/^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null);
 
@@ -87,6 +92,8 @@ export function AudienceForm() {
   const [rejectedFiles, setRejectedFiles] = useState<RejectedFile[]>([]);
   const [fileReading, setFileReading] = useState(false);
   const fileReadId = useRef(0);
+  // Base colada do ganadores: só em memória, formatada no próprio front.
+  const [pastedText, setPastedText] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -96,6 +103,7 @@ export function AudienceForm() {
   const eventId = parseEventId(eventIdInput);
   const showEvent = needsEvent(type);
   const showFile = usesFile(type);
+  const showText = usesText(type);
   const showBrand = needsBrand(type);
   const showProvinces = needsProvinces(type);
   const imageUrl = imageUrlInput.trim();
@@ -126,7 +134,7 @@ export function AudienceForm() {
   useEffect(() => {
     setResult(null);
     setError(null);
-  }, [type, eventIdInput, isoDate, brand, provinces, files]);
+  }, [type, eventIdInput, isoDate, brand, provinces, files, pastedText]);
 
   // Busca as datas do evento (com debounce). A data é obrigatória em todos os tipos.
   useEffect(() => {
@@ -167,10 +175,11 @@ export function AudienceForm() {
     setFileReading(false);
   };
 
-  // Trocar de tipo descarta os arquivos: a base anexada não fica na memória.
+  // Trocar de tipo descarta os arquivos e o texto colado: a base anexada não fica na memória.
   const changeType = (next: NotificationType) => {
     setType(next);
     clearFiles();
+    setPastedText("");
   };
 
   const removeFile = (key: string) => {
@@ -225,17 +234,33 @@ export function AudienceForm() {
   const fileRows = files.reduce((sum, f) => sum + f.rows, 0);
   const fileUserIds = useMemo(() => [...new Set(files.flatMap(f => f.userIds))], [files]);
 
+  const pasted = useMemo(() => (showText ? parseGanadores(pastedText) : null), [showText, pastedText]);
+
   const missing: string[] = [];
   if (showEvent && eventId === null) missing.push(t.form.missingFields.eventId);
   if (showEvent && !isoDate) missing.push(t.form.missingFields.date);
   if (showBrand && !brand) missing.push(t.form.missingFields.brand);
   if (showFile && !files.length) missing.push(t.form.missingFields.file);
+  if (showText && !pasted?.contacts.length) missing.push(t.form.missingFields.text);
   if (!imageUrl || imageUrlInvalid) missing.push(t.form.missingFields.imageUrl);
   const canSubmit = missing.length === 0 && !loading && !fileReading;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
+
+    // Ganadores: a base já está pronta no front, sem chamada à API.
+    if (showText) {
+      if (!pasted) return;
+      setError(null);
+      setResult({
+        contacts: pasted.contacts,
+        // Sem data de evento nem marca: usa a data da geração.
+        fileName: csvFileName({ type, date: new Date() }),
+        summary: { type, text: { lines: pasted.lines, discarded: pasted.discarded.length } },
+      });
+      return;
+    }
 
     let request: (signal: AbortSignal) => Promise<AudienceResponse>;
     let buildResult: (res: AudienceResponse) => Result;
@@ -437,6 +462,41 @@ export function AudienceForm() {
               </p>
             ) : (
               <p className="hint">{t.form.fileHint}</p>
+            )}
+          </div>
+        )}
+
+        {showText && (
+          <div className="field">
+            <label htmlFor="ganadoresText">{t.form.ganadoresText}</label>
+            <textarea
+              id="ganadoresText"
+              className="paste-area"
+              placeholder={t.form.ganadoresPlaceholder}
+              value={pastedText}
+              onChange={e => setPastedText(e.target.value)}
+              disabled={loading}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={pasted !== null && pasted.lines > 0 && pasted.contacts.length === 0}
+            />
+            {pasted && pasted.lines > 0 ? (
+              <p className="hint">
+                {t.form.ganadoresParsed(fmt(pasted.lines), pasted.lines > 1, fmt(pasted.contacts.length), pasted.contacts.length !== 1)}
+              </p>
+            ) : (
+              <p className="hint">{t.form.ganadoresHint}</p>
+            )}
+            {pasted && pasted.discarded.length > 0 && (
+              <div className="alert alert-warning" role="status">
+                <p>{t.form.ganadoresDiscarded(fmt(pasted.discarded.length), pasted.discarded.length > 1)}</p>
+                {pasted.discarded.slice(0, MAX_DISCARDED_SHOWN).map(d => (
+                  <p key={d.line}>{t.form.ganadoresLine(d.line, t.form.ganadoresErrors[d.error])}</p>
+                ))}
+                {pasted.discarded.length > MAX_DISCARDED_SHOWN && (
+                  <p>{t.form.ganadoresMoreLines(fmt(pasted.discarded.length - MAX_DISCARDED_SHOWN))}</p>
+                )}
+              </div>
             )}
           </div>
         )}
