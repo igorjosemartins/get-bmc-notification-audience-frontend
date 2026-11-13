@@ -2,8 +2,9 @@ import Papa from "papaparse";
 import type { Contact } from "../api";
 import { CSV_HEADERS, DISPLAY_TIME_ZONE, hasButtonVar, hasContactName, type NotificationType } from "../constants";
 
-// Colunas por tipo: phone, urllink (o link de imagem, repetido em todas as linhas),
-// buttonVar (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento, que não tem nome).
+// Colunas por tipo: phone (com "+": é o único lugar onde o telefone ganha o "+"), urllink (o link de imagem,
+// repetido em todas as linhas), buttonVar (só convocatoria: o telefone sem o "+") e 1 (nome; fora no lanzamiento,
+// que não tem nome). A API devolve os telefones só com dígitos; a limpeza aqui é só garantia.
 // O reenganche sai como a confirmacion: phone, urllink e 1.
 export function buildCsv(contacts: Contact[], imageUrl: string, type: NotificationType) {
   const withButtonVar = hasButtonVar(type);
@@ -15,15 +16,18 @@ export function buildCsv(contacts: Contact[], imageUrl: string, type: Notificati
     ...(withName ? [CSV_HEADERS.name] : []),
   ];
   const data = contacts.map(c => [
-    c.phone,
+    `+${digitsOnly(c.phone)}`,
     imageUrl,
-    ...(withButtonVar ? [c.phone.replace(/^\+/, "")] : []),
+    ...(withButtonVar ? [digitsOnly(c.phone)] : []),
     ...(withName ? [c.name ?? ""] : []),
   ]);
   // UTF-8 sem BOM: a plataforma de disparo recusa o arquivo com BOM
   // ("Utilize somente caracteres no formato UTF-8"). Efeito colateral: o Excel mostra os acentos errado.
   return Papa.unparse({ fields, data }, { newline: "\r\n" });
 }
+
+// Telefone só com dígitos, o formato interno (a API e a leitura dos arquivos usam o mesmo).
+export const digitsOnly = (phone: string) => phone.replace(/\D/g, "");
 
 export function downloadCsv(contents: string, fileName: string) {
   const blob = new Blob([contents], { type: "text/csv;charset=utf-8" });
@@ -55,9 +59,10 @@ export function csvFileName(parts: { type: string; brand?: string; date: Date })
   return ["audiencia", parts.type, parts.brand && slug(parts.brand), isoDay(parts.date)].filter(Boolean).join("_") + ".csv";
 }
 
-// UserId de WhatsApp válido: "<número com código do país>@wa.gw.msging.net".
-// Mesma regra de getPhoneFromUserId na API (backend/src/helpers/blipHelper.ts), que continua validando.
-const WHATSAPP_USER_ID = /^\d{8,15}@wa\.gw\.msging\.net$/i;
+// UserId de WhatsApp válido: "<número com código do país>@wa.gw.msging.net", com ou sem "+" no número
+// (nunca assumir um dos dois). Mesma regra de getPhoneFromUserId na API (backend/src/helpers/blipHelper.ts),
+// que continua validando.
+const WHATSAPP_USER_ID = /^\+?\d{8,15}@wa\.gw\.msging\.net$/i;
 
 export interface ReportUserIds {
   /** Linhas de dados do arquivo (o relatório tem uma linha por evento, então muitas são do mesmo usuário). */
@@ -81,14 +86,18 @@ export async function readUserIds(file: File): Promise<ReportUserIds | null> {
 
   const userIds = new Set<string>();
   for (const row of data) {
+    // Sem o "+": "+5491...@..." e "5491...@..." são o mesmo usuário (a API limpa de novo).
     const userId = (row.UserId ?? "").trim().toLowerCase();
-    if (WHATSAPP_USER_ID.test(userId)) userIds.add(userId);
+    if (WHATSAPP_USER_ID.test(userId)) userIds.add(userId.replace(/^\+/, ""));
   }
   return { rows: data.length, userIds: [...userIds] };
 }
 
-// Telefone da base gerada aqui ("+549…"); a API normaliza de novo.
-const AUDIENCE_PHONE = /^\+?\d{8,15}$/;
+// Telefone da base: só os dígitos (o CSV traz "+549…"), de 8 a 15. Mesma regra de cleanPhone na API, que limpa de novo.
+const toPhone = (value: string) => {
+  const digits = digitsOnly(value);
+  return digits.length >= 8 && digits.length <= 15 ? digits : undefined;
+};
 
 export interface AudienceCsv {
   /** Linhas de dados do arquivo. */
@@ -112,8 +121,8 @@ export async function readAudienceCsv(file: File): Promise<AudienceCsv | null> {
 
   const contacts = new Map<string, Contact>();
   for (const row of data) {
-    const phone = (row[CSV_HEADERS.phone] ?? "").trim();
-    if (AUDIENCE_PHONE.test(phone) && !contacts.has(phone)) {
+    const phone = toPhone(row[CSV_HEADERS.phone] ?? "");
+    if (phone && !contacts.has(phone)) {
       contacts.set(phone, { name: (row[CSV_HEADERS.name] ?? "").trim(), phone });
     }
   }

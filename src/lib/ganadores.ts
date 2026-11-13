@@ -27,8 +27,8 @@ const formatName = (name: string) =>
     .map(word => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
     .join(" ");
 
-// Só dígitos, sem 549/54/9 no começo (se o cliente já mandou), com +549 na frente.
-const formatPhone = (digits: string) => `+549${digits.replace(/^(549|54|9)/, "")}`;
+// Só dígitos, sem 549/54/9 no começo (se o cliente já mandou), com 549 na frente (o "+" entra só no CSV).
+const formatPhone = (digits: string) => `549${digits.replace(/^(549|54|9)/, "")}`;
 
 // Lê a base enviada pelo cliente, uma pessoa por linha: "Nombre | Apellido | Teléfono".
 // Linhas com colunas a mais ou a menos, sem telefone ou com telefone repetido são descartadas e listadas.
