@@ -28,7 +28,7 @@ export const hasContactName = (type: NotificationType) => type !== "lanzamiento"
 // A convocatoria leva no CSV a coluna buttonVar (telefone sem o "+"), usada pelo botão da mensagem.
 export const hasButtonVar = (type: NotificationType) => type === "convocatoria";
 
-export const BRANDS = ["Fiat", "Jeep", "Ram", "Peugeot", "Citroën"] as const;
+export const BRANDS = ["Fiat", "Jeep", "Ram", "Peugeot", "Citroën", "DS Automobiles", "Leapmotor"] as const;
 export type Brand = (typeof BRANDS)[number];
 
 
